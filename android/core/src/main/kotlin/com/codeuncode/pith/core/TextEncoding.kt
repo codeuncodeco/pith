@@ -191,8 +191,9 @@ class TextEncoding private constructor(
 
         /**
          * One of Notepad2's code pages: its Windows number, menu label, the IANA
-         * name the Mac gives it, and the Java charset names to try, in order (an
-         * empty list means none converts it as the Mac does).
+         * name the Mac gives it, and the Java charset names to try, in order: the
+         * desktop JVM's name first, then the ICU name Android may know it by. An
+         * empty list means no charset converts it as the Mac does.
          *
          * The rest records what the Mac's own table does where Java's or ICU's
          * are known to differ, as the fixtures show it. Whatever the platform's
@@ -279,31 +280,31 @@ class TextEncoding private constructor(
             CodePage(852, "Central European (DOS-852)", "cp852", listOf("IBM852")),
             // No C1 controls.
             CodePage(28592, "Central European (ISO-8859-2)", "iso-8859-2", listOf("ISO-8859-2"), macUndefined = bytes(0x80, 0x9f)),
-            CodePage(10029, "Central European (Mac)", "x-mac-centraleurroman", listOf("x-MacCentralEurope")),
+            CodePage(10029, "Central European (Mac)", "x-mac-centraleurroman", listOf("x-MacCentralEurope", "x-mac-centraleurroman")),
             CodePage(1250, "Central European (Windows-1250)", "windows-1250", listOf("windows-1250")),
             CodePage(54936, "Chinese Simplified (GB18030)", "gb18030", listOf("GB18030")),
-            // GBK rather than Microsoft's table: the euro sign is A2E3, not 80. No user-defined areas.
-            CodePage(936, "Chinese Simplified (GBK)", "cp936", listOf("GBK"), noPrivateUse = true),
+            // The euro sign is A2E3, as in GB18030, where Microsoft's table (Android's GBK) has 80. No user-defined areas.
+            CodePage(936, "Chinese Simplified (GBK)", "cp936", listOf("GBK"), required = mapOf("a2e3" to "\u20AC"), noPrivateUse = true),
             // Apple's GB2312 has its own additions and differs from Java's (A1E9 is ¢, not ￠).
             CodePage(10008, "Chinese Simplified (Mac)", "x-mac-simp-chinese", emptyList()),
             // No euro sign at A3E1, no user-defined areas.
-            CodePage(950, "Chinese Traditional (Big5)", "cp950", listOf("x-windows-950"), macUndefined = listOf("a3e1"), noPrivateUse = true),
+            CodePage(950, "Chinese Traditional (Big5)", "cp950", listOf("x-windows-950", "windows-950"), macUndefined = listOf("a3e1"), noPrivateUse = true),
             // Apple's Big5 has its own additions and lacks the ETEN rows Java's has.
             CodePage(10002, "Chinese Traditional (Mac)", "x-mac-trad-chinese", emptyList()),
-            CodePage(10082, "Croatian (Mac)", "x-mac-croatian", listOf("x-MacCroatian"), macDefines = macEuroAndOmega),
+            CodePage(10082, "Croatian (Mac)", "x-mac-croatian", listOf("x-MacCroatian", "x-mac-croatian"), macDefines = macEuroAndOmega),
             CodePage(866, "Cyrillic (DOS-866)", "cp866", listOf("IBM866")),
             CodePage(28595, "Cyrillic (ISO-8859-5)", "iso-8859-5", listOf("ISO-8859-5")),
             CodePage(20866, "Cyrillic (KOI8-R)", "koi8-r", listOf("KOI8-R"), macDefines = mapOf("95" to "\u2022")),
             CodePage(21866, "Cyrillic (KOI8-U)", "koi8-u", listOf("KOI8-U")),
-            CodePage(10007, "Cyrillic (Mac)", "x-mac-cyrillic", listOf("x-MacCyrillic"),
+            CodePage(10007, "Cyrillic (Mac)", "x-mac-cyrillic", listOf("x-MacCyrillic", "x-mac-cyrillic"),
                 macDefines = mapOf("a2" to "\u0490", "b6" to "\u0491", "ff" to "\u20AC")),
             CodePage(1251, "Cyrillic (Windows-1251)", "windows-1251", listOf("windows-1251")),
             CodePage(28603, "Estonian (ISO-8859-13)", "iso-8859-13", listOf("ISO-8859-13"), macDefines = mapOf("ff" to "\u00B4")),
             CodePage(863, "French Canadian (DOS-863)", "cp863", listOf("IBM863"), macUndefined = dosControls, macDefines = mapOf("e6" to "\u03BC")),
-            CodePage(737, "Greek (DOS-737)", "cp737", listOf("x-IBM737")),
+            CodePage(737, "Greek (DOS-737)", "cp737", listOf("x-IBM737", "IBM737")),
             // The 1987 table: no euro sign, drachma sign or ypogegrammeni (2003 additions).
             CodePage(28597, "Greek (ISO-8859-7)", "iso-8859-7", listOf("ISO-8859-7"), macUndefined = listOf("a4", "a5", "aa")),
-            CodePage(10006, "Greek (Mac)", "x-mac-greek", listOf("x-MacGreek"),
+            CodePage(10006, "Greek (Mac)", "x-mac-greek", listOf("x-MacGreek", "x-mac-greek"),
                 macDefines = mapOf("9c" to "\u20AC", "af" to "\u00B7", "ff" to "\u00AD")),
             CodePage(1253, "Greek (Windows-1253)", "windows-1253", listOf("windows-1253")),
             CodePage(869, "Greek, Modern (DOS-869)", "cp869", listOf("IBM869"), macUndefined = dosControls),
@@ -317,33 +318,33 @@ class TextEncoding private constructor(
             CodePage(37, "IBM EBCDIC (US-Canada)", "ibm037", listOf("IBM037"), required = mapOf("25" to "\n", "15" to "\u0085")),
             // The Mac refuses bytes here that the fixtures can't pin down, so none is offered.
             CodePage(861, "Icelandic (DOS-861)", "cp861", emptyList()),
-            CodePage(10079, "Icelandic (Mac)", "x-mac-icelandic", listOf("x-MacIceland"), macDefines = macEuroAndOmega),
+            CodePage(10079, "Icelandic (Mac)", "x-mac-icelandic", listOf("x-MacIceland", "x-mac-icelandic"), macDefines = macEuroAndOmega),
             // Apple's Shift_JIS has its own additions in rows Java's tables use differently.
             CodePage(10001, "Japanese (Mac)", "x-mac-japanese", emptyList()),
             // No IBM extensions in rows FA to FC.
-            CodePage(932, "Japanese (Shift-JIS)", "cp932", listOf("windows-31j"), macUndefined = doubleBytes(0xfa40, 0xfc4b)),
+            CodePage(932, "Japanese (Shift-JIS)", "cp932", listOf("windows-31j", "MS932"), macUndefined = doubleBytes(0xfa40, 0xfc4b)),
             // Apple's EUC-KR has its own additions and differs from Java's.
             CodePage(10003, "Korean (Mac)", "x-mac-korean", emptyList()),
             // No euro sign or registered sign (1998 additions).
-            CodePage(949, "Korean (Windows-949)", "cp949", listOf("x-windows-949"), macUndefined = listOf("a2e6", "a2e7")),
+            CodePage(949, "Korean (Windows-949)", "cp949", listOf("x-windows-949", "windows-949"), macUndefined = listOf("a2e6", "a2e7")),
             CodePage(28593, "Latin 3 (ISO-8859-3)", "iso-8859-3", listOf("ISO-8859-3")),
             CodePage(28605, "Latin 9 (ISO-8859-15)", "iso-8859-15", listOf("ISO-8859-15")),
             CodePage(865, "Nordic (DOS-865)", "cp865", listOf("IBM865"), macUndefined = dosControls),
             CodePage(437, "OEM United States (DOS-437)", "cp437", listOf("IBM437")),
             CodePage(860, "Portuguese (DOS-860)", "cp860", listOf("IBM860"), macUndefined = dosControls),
-            CodePage(10010, "Romanian (Mac)", "x-mac-romanian", listOf("x-MacRomania"),
+            CodePage(10010, "Romanian (Mac)", "x-mac-romanian", listOf("x-MacRomania", "x-mac-romanian"),
                 macDefines = macEuroAndOmega + mapOf("af" to "\u0218", "bf" to "\u0219", "de" to "\u021A", "df" to "\u021B")),
-            CodePage(10021, "Thai (Mac)", "x-mac-thai", listOf("x-MacThai"), noPrivateUse = true),
-            CodePage(874, "Thai (Windows-874)", "cp874", listOf("x-windows-874")),
+            CodePage(10021, "Thai (Mac)", "x-mac-thai", listOf("x-MacThai", "x-mac-thai"), noPrivateUse = true),
+            CodePage(874, "Thai (Windows-874)", "cp874", listOf("x-windows-874", "windows-874")),
             CodePage(857, "Turkish (DOS-857)", "cp857", listOf("IBM857")),
             CodePage(28599, "Turkish (ISO-8859-9)", "iso-8859-9", listOf("ISO-8859-9")),
-            CodePage(10081, "Turkish (Mac)", "x-mac-turkish", listOf("x-MacTurkish"), macDefines = mapOf("bd" to "\u03A9", "f5" to "\uF8A0")),
+            CodePage(10081, "Turkish (Mac)", "x-mac-turkish", listOf("x-MacTurkish", "x-mac-turkish"), macDefines = mapOf("bd" to "\u03A9", "f5" to "\uF8A0")),
             CodePage(1254, "Turkish (Windows-1254)", "windows-1254", listOf("windows-1254")),
-            CodePage(10017, "Ukrainian (Mac)", "x-mac-ukrainian", listOf("x-MacUkraine"), macDefines = mapOf("ff" to "\u20AC")),
+            CodePage(10017, "Ukrainian (Mac)", "x-mac-ukrainian", listOf("x-MacUkraine", "x-mac-ukrainian"), macDefines = mapOf("ff" to "\u20AC")),
             CodePage(1258, "Vietnamese (Windows-1258)", "windows-1258", listOf("windows-1258")),
             CodePage(850, "Western European (DOS-850)", "cp850", listOf("IBM850")),
             CodePage(28591, "Western European (ISO-8859-1)", "iso-8859-1", listOf("ISO-8859-1"), raw = "latin1"),
-            CodePage(10000, "Western European (Mac)", "macintosh", listOf("x-MacRoman"), raw = "macRoman"),
+            CodePage(10000, "Western European (Mac)", "macintosh", listOf("x-MacRoman", "macintosh"), raw = "macRoman"),
             CodePage(1252, "Western European (Windows-1252)", "windows-1252", listOf("windows-1252"), raw = "windows1252"),
         )
 
