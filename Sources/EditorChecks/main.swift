@@ -770,7 +770,10 @@ do {
     UserDefaults.standard.set(false, forKey: EditorSettings.Key.lineNumbers)
     pump(0.1)
     check(!document.editor!.scrollView.rulersVisible, "line numbers hide")
-    expect(document.view.frame.width, document.window.frame.width, "text uses the space line numbers left")
+    // Without a trackpad or mouse attached (as on CI machines), scroll bars are always shown.
+    let scrollView = document.editor!.scrollView
+    let scroller = scrollView.scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    expect(document.view.frame.width, document.window.frame.width - scroller, "text uses the space line numbers left")
     UserDefaults.standard.set(true, forKey: EditorSettings.Key.lineNumbers)
     pump(0.1)
     expect(document.view.frame.width, wrapped, "and gives it back")
@@ -779,7 +782,7 @@ do {
     expect(document.view.frame.width, 600 - (840 - wrapped), "text follows the window width")
     document.select(document.storage.length)
     document.type(String(repeating: "\n", count: 1200))
-    expect(document.view.frame.width, 600 - document.editor!.scrollView.verticalRulerView!.ruleThickness, "text still fits after the line numbers widen")
+    expect(document.view.frame.width, 600 - scrollView.verticalRulerView!.ruleThickness - scroller, "text still fits after the line numbers widen")
 
     let second = try open("other", name: "second.txt")
     document.window.addTabbedWindow(second.window, ordered: .above)
@@ -919,16 +922,32 @@ func colours(_ image: NSBitmapImageRep, _ window: NSWindow, _ rect: NSRect) -> I
     return seen.count
 }
 
+/// Counts distinct clearly coloured (not grey) pixels, so font smoothing
+/// on grey text doesn't count.
+func vividColours(_ image: NSBitmapImageRep, _ window: NSWindow, _ rect: NSRect) -> Int {
+    let scale = Double(image.pixelsWide) / window.frame.width
+    var seen = Set<Int>()
+    for y in stride(from: Int(rect.minY * scale), to: Int(rect.maxY * scale), by: 1) {
+        for x in stride(from: Int(rect.minX * scale), to: Int(rect.maxX * scale), by: 1) {
+            guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                  c.saturationComponent > 0.35, c.brightnessComponent > 0.2 else { continue }
+            seen.insert(Int(c.redComponent * 255) << 16 | Int(c.greenComponent * 255) << 8 | Int(c.blueComponent * 255))
+        }
+    }
+    return seen.count
+}
+
 do {
     let plain = try open("let value = 42 // note\n", name: "pixels.txt")
     if let image = capture(plain.window) {
         check(colours(image, plain.window, NSRect(x: 4, y: 36, width: 36, height: 18)) > 4, "line number is drawn")
-        let grey = colours(image, plain.window, NSRect(x: 50, y: 36, width: 180, height: 18))
-        check(grey > 4, "text is drawn")
+        let textRect = NSRect(x: 50, y: 36, width: 180, height: 18)
+        check(colours(image, plain.window, textRect) > 4, "text is drawn")
+        let grey = vividColours(image, plain.window, textRect)
         plain.finish()
         let code = try open("let value = 42 // note\n", name: "pixels.js")
-        let vivid = capture(code.window).map { colours($0, code.window, NSRect(x: 50, y: 36, width: 180, height: 18)) } ?? 0
-        check(vivid > grey * 2, "code is coloured (\(vivid) colours against \(grey))")
+        let vivid = capture(code.window).map { vividColours($0, code.window, textRect) } ?? 0
+        check(vivid > grey + 10, "code is coloured (\(vivid) coloured shades against \(grey) in plain text)")
         code.finish()
     }
 }
