@@ -88,6 +88,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
 
     public func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        switch menu.title {
+        case "Favourites": fillFavourites(menu); return
+        case "Open With":
+            let document = (NSApp.mainWindow?.windowController?.document ?? NSDocumentController.shared.currentDocument) as? Document
+            fillOpenWith(menu, for: document?.fileURL); return
+        default: break
+        }
         for url in NSDocumentController.shared.recentDocumentURLs {
             let item = NSMenuItem(title: url.lastPathComponent, action: #selector(openRecent), keyEquivalent: "")
             item.target = self
@@ -99,6 +106,58 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
         menu.addItem(withTitle: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments), keyEquivalent: "")
+    }
+
+    private func fileItem(_ url: URL, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: FileManager.default.displayName(atPath: url.path), action: action, keyEquivalent: "")
+        item.representedObject = url
+        item.toolTip = url.path
+        item.image = NSWorkspace.shared.icon(forFile: url.path)
+        item.image?.size = NSSize(width: 16, height: 16)
+        return item
+    }
+
+    private func fillFavourites(_ menu: NSMenu) {
+        let favourites = Favourites.all
+        for url in favourites {
+            let item = fileItem(url, #selector(openRecent))
+            item.target = self
+            menu.addItem(item)
+        }
+        if favourites.isEmpty {
+            menu.addItem(withTitle: "No Favourites", action: nil, keyEquivalent: "").isEnabled = false
+        }
+        menu.addItem(.separator())
+        let add = NSMenuItem(title: "Add to Favourites", action: #selector(Document.addToFavourites), keyEquivalent: "")
+        menu.addItem(add)
+        let clear = NSMenuItem(title: "Clear Favourites", action: favourites.isEmpty ? nil : #selector(clearFavourites), keyEquivalent: "")
+        clear.target = self
+        menu.addItem(clear)
+    }
+
+    @objc private func clearFavourites(_ sender: Any?) { Favourites.clear() }
+
+    /// Apps that can open the front document, default first. Items go
+    /// through the responder chain to the document.
+    func fillOpenWith(_ menu: NSMenu, for file: URL?) {
+        guard let file else {
+            menu.addItem(withTitle: "Save the Document First", action: nil, keyEquivalent: "").isEnabled = false
+            return
+        }
+        let own = Bundle.main.bundleURL.standardizedFileURL
+        let preferred = NSWorkspace.shared.urlForApplication(toOpen: file)?.standardizedFileURL
+        var apps = NSWorkspace.shared.urlsForApplications(toOpen: file).map(\.standardizedFileURL).filter { $0 != own }
+        var seen = Set<String>()
+        apps = apps.filter { seen.insert($0.lastPathComponent).inserted }
+        if let preferred, let i = apps.firstIndex(of: preferred) { apps.insert(apps.remove(at: i), at: 0) }
+        for (i, app) in apps.prefix(30).enumerated() {
+            let item = fileItem(app, #selector(Document.openWithApplication))
+            item.title = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
+            if i == 0, app == preferred { item.title += " (default)" }
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Other…", action: #selector(Document.openWithOtherApplication), keyEquivalent: "")
     }
 
     @objc private func openRecent(_ sender: NSMenuItem) {

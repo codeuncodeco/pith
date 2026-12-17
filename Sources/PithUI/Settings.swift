@@ -1,4 +1,5 @@
 import AppKit
+import PithCore
 import SwiftUI
 
 /// The app's name lives here and in Scripts/bundle.sh, and nowhere else.
@@ -18,6 +19,10 @@ struct EditorSettings: Equatable {
         static let longLineMode = "longLineMode", longLineColumn = "longLineColumn"
         static let wrapIndent = "wrapIndent", wrapByCharacter = "wrapByCharacter"
         static let alwaysOnTop = "alwaysOnTop", translucent = "translucentWindows", titleStyle = "titleStyle"
+        static let autosave = "autosave", newEncoding = "newFileEncoding", newLineEnding = "newFileLineEnding"
+        static let trimOnSave = "trimTrailingSpacesOnSave", fixEndingsOnSave = "fixLineEndingsOnSave"
+        static let fileChanged = "whenFileChanges", fileVariables = "useFileVariables", logFiles = "stampLogFiles"
+        static let printHeader = "printHeaderAndFooter", printColours = "printColours", printSize = "printFontSize"
     }
 
     var fontName: String          // empty means the system monospaced font
@@ -42,6 +47,9 @@ struct EditorSettings: Equatable {
             Key.lineEndingMarks: false, Key.wrapMarks: false, Key.indentGuides: false, Key.longLineMode: "off",
             Key.longLineColumn: 80, Key.wrapIndent: "same", Key.wrapByCharacter: false, Key.alwaysOnTop: false,
             Key.translucent: false, Key.titleStyle: "name",
+            Key.autosave: true, Key.newEncoding: TextEncoding.utf8.rawValue, Key.newLineEnding: LineEnding.lf.rawValue,
+            Key.trimOnSave: false, Key.fixEndingsOnSave: false, Key.fileChanged: "reload", Key.fileVariables: true,
+            Key.logFiles: true, Key.printHeader: true, Key.printColours: true, Key.printSize: 10.0,
         ])
     }
 
@@ -77,6 +85,18 @@ struct EditorSettings: Equatable {
         return [.font: font, .foregroundColor: Theme.text, .paragraphStyle: style.copy()]
     }
 
+    /// A file's own variables override the settings for that file alone.
+    func applying(_ vars: FileVariables) -> EditorSettings {
+        var s = self
+        if let v = vars.tabWidth { s.tabWidth = v }
+        if let v = vars.indentWidth { s.indentWidth = v }
+        if let v = vars.insertSpaces { s.insertSpaces = v }
+        if let v = vars.tabIndents { s.tabIndents = v }
+        if let v = vars.wrap { s.wrapLines = v }
+        if let v = vars.longLineColumn, v > 0 { s.longLineColumn = v }
+        return s
+    }
+
     static func applyAppearance() {
         switch UserDefaults.standard.string(forKey: Key.appearance) {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
@@ -94,7 +114,8 @@ struct SettingsView: View {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag(0)
             EditingSettings().tabItem { Label("Editing", systemImage: "pencil") }.tag(1)
             ViewSettings().tabItem { Label("View", systemImage: "eye") }.tag(2)
-            ColourSettings().tabItem { Label("Colours", systemImage: "paintpalette") }.tag(3)
+            FileSettings().tabItem { Label("Files", systemImage: "doc") }.tag(3)
+            ColourSettings().tabItem { Label("Colours", systemImage: "paintpalette") }.tag(4)
         }
         .frame(width: 500)
         .fixedSize(horizontal: false, vertical: true)
@@ -153,6 +174,63 @@ private struct GeneralSettings: View {
                 }
                 Toggle("Keep windows on top of other apps", isOn: $alwaysOnTop)
                 Toggle("Make windows slightly see-through", isOn: $translucent)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct FileSettings: View {
+    @AppStorage(EditorSettings.Key.autosave) private var autosave = true
+    @AppStorage(EditorSettings.Key.trimOnSave) private var trimOnSave = false
+    @AppStorage(EditorSettings.Key.fixEndingsOnSave) private var fixEndingsOnSave = false
+    @AppStorage(EditorSettings.Key.newEncoding) private var newEncoding = TextEncoding.utf8.rawValue
+    @AppStorage(EditorSettings.Key.newLineEnding) private var newLineEnding = LineEnding.lf.rawValue
+    @AppStorage(EditorSettings.Key.fileChanged) private var fileChanged = "reload"
+    @AppStorage(EditorSettings.Key.fileVariables) private var fileVariables = true
+    @AppStorage(EditorSettings.Key.logFiles) private var logFiles = true
+    @AppStorage(EditorSettings.Key.printHeader) private var printHeader = true
+    @AppStorage(EditorSettings.Key.printColours) private var printColours = true
+    @AppStorage(EditorSettings.Key.printSize) private var printSize = 10.0
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Save changes automatically", isOn: $autosave)
+                Toggle("Remove trailing spaces when saving with ⌘S", isOn: $trimOnSave)
+                Toggle("Make mixed line endings consistent when saving with ⌘S", isOn: $fixEndingsOnSave)
+            } header: {
+                Text("Saving")
+            } footer: {
+                Text("Autosave applies to windows opened after you change it. Tidying happens only when you save yourself, never while you type.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("New documents") {
+                Picker("Encoding", selection: $newEncoding) {
+                    ForEach(TextEncoding.allCases.filter { $0.group == "Unicode" || $0.group == "Western European" }, id: \.rawValue) {
+                        Text($0.label).tag($0.rawValue)
+                    }
+                }
+                Picker("Line endings", selection: $newLineEnding) {
+                    ForEach(LineEnding.allCases, id: \.rawValue) { Text($0.menuTitle).tag($0.rawValue) }
+                }
+            }
+            Section("Opening files") {
+                Picker("When another app changes a file", selection: $fileChanged) {
+                    Text("Reload it").tag("reload")
+                    Text("Ask first").tag("ask")
+                    Text("Keep my version").tag("ignore")
+                }
+                Toggle("Use settings written in the file, like tab-width: 8", isOn: $fileVariables)
+                Toggle("Add the date and time to files starting with .LOG", isOn: $logFiles)
+            }
+            Section("Printing") {
+                Toggle("Print the file name, date and page numbers", isOn: $printHeader)
+                Toggle("Print syntax colours", isOn: $printColours)
+                LabeledContent("Text size") {
+                    Text("\(Int(printSize)) pt").monospacedDigit()
+                    Stepper("Text size", value: $printSize, in: 6...24).labelsHidden()
+                }
             }
         }
         .formStyle(.grouped)

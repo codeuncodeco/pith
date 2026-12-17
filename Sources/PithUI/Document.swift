@@ -12,8 +12,23 @@ public final class Document: NSDocument {
     private(set) var syntax = Syntax.plain
     private var syntaxChosenByUser = false
     private(set) var editor: EditorViewController?
+    /// Settings the file carries for itself, such as `-*- tab-width: 8 -*-`.
+    private(set) var fileVariables = FileVariables()
+    var isReadOnly = false { didSet { editor?.documentChanged(textReplaced: false) } }
+    /// The modification date the user chose to keep their version over.
+    private var ignoredChange: Date?
 
-    public override class var autosavesInPlace: Bool { true }
+    public override init() {
+        super.init()
+        let d = UserDefaults.standard
+        encoding = d.string(forKey: EditorSettings.Key.newEncoding).flatMap { TextEncoding(rawValue: $0) } ?? .utf8
+        lineEnding = d.string(forKey: EditorSettings.Key.newLineEnding).flatMap(LineEnding.init) ?? .lf
+    }
+
+    /// On by default, as in other Mac apps. Off, nothing is written until Save.
+    public override class var autosavesInPlace: Bool {
+        UserDefaults.standard.object(forKey: EditorSettings.Key.autosave) as? Bool ?? true
+    }
     public override class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool { true }
     public override class func isNativeType(_ type: String) -> Bool { true }
 
@@ -36,7 +51,9 @@ public final class Document: NSDocument {
     // MARK: Reading
 
     public override func read(from data: Data, ofType typeName: String) throws {
-        let (encoding, text) = TextEncoding.detect(data)
+        let useVariables = UserDefaults.standard.object(forKey: EditorSettings.Key.fileVariables) as? Bool ?? true
+        fileVariables = useVariables ? FileVariables(data) : FileVariables()
+        let (encoding, text) = TextEncoding.detect(data, declarations: useVariables)
         load(text, encoding: encoding)
     }
 
@@ -53,6 +70,7 @@ public final class Document: NSDocument {
     }
 
     private func detectSyntax(_ text: String) {
+        if let mode = fileVariables.mode.flatMap(Syntax.named) { syntax = mode; return }
         syntax = Syntax.detect(fileName: fileURL?.lastPathComponent, firstLine: String(text.prefix(200)), overrides: Self.syntaxOverrides)
     }
 
@@ -93,11 +111,115 @@ public final class Document: NSDocument {
         DispatchQueue.main.async { [weak self] in self?.reloadIfChangedOnDisk() }
     }
 
+    /// Follows, asks or ignores, as set in Settings > Files.
     func reloadIfChangedOnDisk() {
         guard let url = fileURL, !isDocumentEdited, !hasUnautosavedChanges,
               let onDisk = try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date,
-              let known = fileModificationDate, onDisk != known else { return }
-        try? revert(toContentsOf: url, ofType: fileType ?? "public.plain-text")
+              let known = fileModificationDate, onDisk != known, onDisk != ignoredChange else { return }
+        let reload = { try? self.revert(toContentsOf: url, ofType: self.fileType ?? "public.plain-text") }
+        switch UserDefaults.standard.string(forKey: EditorSettings.Key.fileChanged) {
+        case "ignore":
+            ignoredChange = onDisk
+        case "ask":
+            guard let window = windowForSheet, window.attachedSheet == nil else { return }
+            let alert = NSAlert()
+            alert.messageText = "“\(url.lastPathComponent)” was changed by another app."
+            alert.informativeText = "Reload it to see the changes, or keep the version shown here."
+            alert.addButton(withTitle: "Reload")
+            alert.addButton(withTitle: "Keep This Version")
+            alert.beginSheetModal(for: window) { response in
+                if response == .alertFirstButtonReturn { _ = reload() } else { self.ignoredChange = onDisk }
+            }
+        default:
+            _ = reload()
+        }
+    }
+
+    // MARK: Saving with ⌘S
+
+    /// Tidying happens only on an explicit save, so autosave never changes
+    /// the text while you type.
+    public override func save(_ sender: Any?) {
+        let d = UserDefaults.standard
+        if let textView = editor?.textView, textView.isEditable {
+            if d.bool(forKey: EditorSettings.Key.trimOnSave) {
+                let all = EditContext(text: storage.mutableString, selections: [NSRange(location: 0, length: storage.length)], tabWidth: textView.tabWidth)
+                if var change = BlockCommands.stripTrailingBlanks(all) {
+                    let place = caretPlace()
+                    change.selections = []
+                    textView.apply(change, named: "Remove Trailing Spaces")
+                    restoreCaret(place)
+                }
+            }
+            if d.bool(forKey: EditorSettings.Key.fixEndingsOnSave), hasMixedLineEndings { setLineEnding(lineEnding) }
+        }
+        super.save(sender)
+    }
+
+    /// The caret as a line and column, for changes that keep the lines.
+    private func caretPlace() -> (line: Int, column: Int) {
+        guard let editor else { return (0, 0) }
+        let caret = editor.textView.selectedRange().location
+        let line = editor.highlighter.index.line(at: caret)
+        return (line, caret - editor.highlighter.index.start(line))
+    }
+
+    private func restoreCaret(_ place: (line: Int, column: Int)) {
+        guard let editor else { return }
+        let index = editor.highlighter.index
+        let start = index.start(min(place.line, index.count - 1))
+        let end = storage.mutableString.lineContentEnd(at: start)
+        editor.textView.setSelectedRange(NSRange(location: min(start + place.column, end), length: 0))
+    }
+
+    // MARK: .LOG files
+
+    /// Like Notepad, a file starting with .LOG gets the date and time added at
+    /// its end each time it's opened.
+    func stampLogIfNeeded() {
+        guard fileURL != nil, storage.string.hasPrefix(".LOG"), UserDefaults.standard.bool(forKey: EditorSettings.Key.logFiles),
+              let textView = editor?.textView, textView.isEditable else { return }
+        let end = storage.length
+        let lastIsBreak = end > 0 && [10, 13].contains(storage.mutableString.character(at: end - 1))
+        let stamp = (lastIsBreak ? "" : lineEnding.string) + Date().formatted(date: .numeric, time: .shortened) + lineEnding.string
+        textView.apply(TextChange(range: NSRange(location: end, length: 0), replacement: stamp,
+                                  selection: NSRange(location: end + stamp.utf16.count, length: 0)), named: "Add Date and Time")
+    }
+
+    // MARK: File menu
+
+    @objc func toggleReadOnly(_ sender: Any?) { isReadOnly.toggle() }
+
+    @objc func revealInFinder(_ sender: Any?) {
+        guard let url = fileURL else { return NSSound.beep() }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    @objc func copyPath(_ sender: Any?) {
+        guard let url = fileURL else { return NSSound.beep() }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.path, forType: .string)
+    }
+
+    @objc func openWithApplication(_ sender: NSMenuItem) {
+        guard let file = fileURL, let app = sender.representedObject as? URL else { return }
+        NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    @objc func openWithOtherApplication(_ sender: Any?) {
+        guard let file = fileURL else { return }
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        panel.prompt = "Open"
+        panel.message = "Choose an app to open “\(file.lastPathComponent)”."
+        guard panel.runModal() == .OK, let app = panel.url else { return }
+        NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    @objc func addToFavourites(_ sender: Any?) {
+        guard let url = fileURL else { return }
+        Favourites.toggle(url)
     }
 
     // MARK: Writing
@@ -164,7 +286,7 @@ public final class Document: NSDocument {
     // MARK: Format menu
 
     @objc func convertEncoding(_ sender: NSMenuItem) {
-        (sender.representedObject as? String).flatMap(TextEncoding.init).map(setEncoding)
+        (sender.representedObject as? String).flatMap { TextEncoding(rawValue: $0) }.map(setEncoding)
     }
 
     func setEncoding(_ new: TextEncoding) {
@@ -177,7 +299,7 @@ public final class Document: NSDocument {
     }
 
     @objc func reopenWithEncoding(_ sender: NSMenuItem) {
-        guard let new = (sender.representedObject as? String).flatMap(TextEncoding.init), let url = fileURL else { return }
+        guard let new = (sender.representedObject as? String).flatMap { TextEncoding(rawValue: $0) }, let url = fileURL else { return }
         do {
             let data = try Data(contentsOf: url)
             guard let text = new.decode(data) else {
@@ -208,12 +330,12 @@ public final class Document: NSDocument {
         let all = NSRange(location: 0, length: storage.length)
         let text = new.normalize(storage.string)
         // Line numbers don't change, so use them to keep the insertion point in place.
-        let line = editor!.highlighter.index.line(at: textView.selectedRange().location)
+        let place = caretPlace()
         undoManager?.beginUndoGrouping()
         if text != storage.string, textView.shouldChangeText(in: all, replacementString: text) {
             storage.replaceCharacters(in: all, with: NSAttributedString(string: text, attributes: textView.typingAttributes))
             textView.didChangeText()
-            textView.setSelectedRange(NSRange(location: editor!.highlighter.index.start(line), length: 0))
+            restoreCaret(place)
         }
         noteLineEnding(new, mixed: false)
         undoManager?.setActionName("Convert Line Endings")
@@ -243,6 +365,11 @@ public final class Document: NSDocument {
         case #selector(reopenWithEncoding): return fileURL != nil
         case #selector(convertLineEndings): menuItem.state = value == lineEnding.rawValue && !hasMixedLineEndings ? .on : .off
         case #selector(chooseSyntax): menuItem.state = value == syntax.rawValue ? .on : .off
+        case #selector(toggleReadOnly): menuItem.state = isReadOnly ? .on : .off
+        case #selector(revealInFinder), #selector(copyPath), #selector(openWithOtherApplication): return fileURL != nil
+        case #selector(addToFavourites):
+            guard let url = fileURL else { menuItem.title = "Add to Favourites"; return false }
+            menuItem.title = Favourites.contains(url) ? "Remove from Favourites" : "Add to Favourites"
         case #selector(rememberSyntaxForExtension):
             guard let ext = fileExtension else {
                 menuItem.title = "Always Use for Files Like This"
@@ -257,10 +384,13 @@ public final class Document: NSDocument {
 
     // MARK: Printing
 
-    /// Prints from a separate view, always in light colours and wrapped to the page.
+    /// Prints from a separate view, always in light colours and wrapped to the
+    /// page, with the name, date and page numbers unless turned off.
     public override func printOperation(withSettings printSettings: [NSPrintInfo.AttributeKey: Any]) throws -> NSPrintOperation {
+        let d = UserDefaults.standard
         let info = printInfo.copy() as! NSPrintInfo
         info.dictionary().addEntries(from: printSettings)
+        info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] = d.bool(forKey: EditorSettings.Key.printHeader)
         info.horizontalPagination = .fit
         info.verticalPagination = .automatic
         info.isHorizontallyCentered = false
@@ -272,10 +402,11 @@ public final class Document: NSDocument {
         view.appearance = NSAppearance(named: .aqua)
         view.textContainer?.lineFragmentPadding = 0
         let text = NSMutableAttributedString(attributedString: storage)
-        var fontless = EditorSettings.current
-        fontless.fontSize = min(fontless.fontSize, 10)
+        var fontless = EditorSettings.current.applying(fileVariables)
+        let size = d.double(forKey: EditorSettings.Key.printSize)
+        fontless.fontSize = size > 0 ? size : fontless.fontSize
         text.setAttributes(fontless.attributes(zoom: 0), range: NSRange(location: 0, length: text.length))
-        if let highlighter = editor?.highlighter, text.length < 2 << 20 {
+        if d.bool(forKey: EditorSettings.Key.printColours), let highlighter = editor?.highlighter, text.length < 2 << 20 {
             for line in 0..<highlighter.index.count {
                 highlighter.tokens(inLineAt: highlighter.index.start(line)) { range, kind in
                     text.addAttribute(.foregroundColor, value: Theme.tokens[Int(kind.rawValue)], range: NSRange(range))

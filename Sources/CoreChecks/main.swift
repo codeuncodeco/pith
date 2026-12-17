@@ -53,6 +53,58 @@ check(TextEncoding.windows1252.encode("→") == nil, "lossy encoding is refused"
 check(TextEncoding.windows1252.firstUnsupportedCharacter(in: "café → 世") == "→", "names the first unsupported character")
 check(TextEncoding.latin1.firstUnsupportedCharacter(in: "café") == nil, "Latin-1 can hold é")
 
+// Every code page: what it decodes, it writes back byte for byte.
+var singleByte = 0
+for encoding in TextEncoding.allCases where !encoding.isUnicode {
+    check(TextEncoding(rawValue: encoding.rawValue) == encoding, "\(encoding.label) found by its raw value")
+    check(TextEncoding(name: encoding.ianaName) == encoding || encoding == .latin1 || encoding.ianaName.isEmpty,
+          "\(encoding.label) found by its name \(encoding.ianaName): \(TextEncoding(name: encoding.ianaName)?.label ?? "nothing")")
+    if let text = encoding.decode(Data(0...255)) {
+        singleByte += 1
+        check(encoding.encode(text) == Data(0...255), "\(encoding.label): all 256 bytes round trip")
+    }
+    for _ in 0..<200 {
+        let bytes = Data((0..<Int.random(in: 1...24, using: &random)).map { _ in UInt8.random(in: 0...255, using: &random) })
+        if let text = encoding.decode(bytes) { check(encoding.encode(text) == bytes, "\(encoding.label): \(Array(bytes)) round trip") }
+    }
+    let ascii = "Plain ASCII, 123.\n"
+    if encoding.rawValue != "cp37" { check(encoding.encode(ascii) == Data(ascii.utf8), "\(encoding.label) keeps ASCII as is") }
+}
+check(TextEncoding.allCases.count >= 60, "Notepad2's code pages are there: \(TextEncoding.allCases.count)")
+check(singleByte >= 20, "many code pages map all 256 bytes: \(singleByte)")
+check(TextEncoding(name: "Shift_JIS")?.label == "Japanese (Shift-JIS)", "Shift_JIS by name")
+check(TextEncoding(name: "koi8-r")?.label == "Cyrillic (KOI8-R)", "KOI8-R by name")
+check(TextEncoding(name: "no-such-thing") == nil, "unknown names")
+let japanese = TextEncoding(name: "shift_jis")!
+check(japanese.decode(japanese.encode("日本語のテキスト")!) == "日本語のテキスト", "Shift-JIS text round trip")
+
+// Declared encodings win over the Windows-1252 guess, but not over UTF-8 or a BOM.
+let koi = TextEncoding(name: "koi8-r")!
+let russian = "# -*- coding: koi8-r -*-\nПривет, мир\n"
+let declared = TextEncoding.detect(koi.encode(russian)!)
+check(declared.encoding == koi && declared.text == russian, "coding: koi8-r is followed, got \(declared.encoding)")
+check(TextEncoding.detect(Data("<?xml version=\"1.0\" encoding=\"utf-16\"?><a/>".utf8)).encoding == .utf8, "a wrong UTF-16 claim is ignored")
+check(TextEncoding.detect(Data("<meta charset=\"windows-1251\">ok".utf8)).encoding.label == "Cyrillic (Windows-1251)", "ASCII takes the declared code page, as in Notepad2")
+check(TextEncoding.detect(Data("<meta charset=\"windows-1251\">Grüße".utf8)).encoding == .utf8, "but real UTF-8 beats an out-of-date declaration")
+check(TextEncoding.detect(Data([0xEF, 0xBB, 0xBF] + Array("coding: latin1 é".utf8))).encoding == .utf8BOM, "a BOM wins")
+
+// File variables, as Notepad2 reads them.
+func vars(_ s: String) -> FileVariables { FileVariables(Data(s.utf8)) }
+check(vars("/* -*- tab-width: 8; indent-tabs-mode: nil; c-basic-indent: 2 -*- */").tabWidth == 8, "tab-width")
+check(vars("-*- tab-width: 8; indent-tabs-mode: nil -*-").insertSpaces == true, "indent-tabs-mode: nil means spaces")
+check(vars("-*- indent-tabs-mode: t -*-").insertSpaces == false, "t means tabs")
+check(vars("c-basic-indent: 2").indentWidth == 2, "c-basic-indent")
+check(vars("truncate-lines: 1").wrap == false, "truncate-lines")
+check(vars("fill-column: 72").longLineColumn == 72, "fill-column")
+check(vars("# vim: set my-tab-width: 3").tabWidth == nil, "only whole names count")
+check(vars("-*- mode: python -*-").mode == "python", "mode")
+check(vars("<?xml version=\"1.0\" encoding='Shift_JIS'?>").encoding == "shift_jis", "XML declaration")
+check(vars("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=windows-1252\">").encoding == "windows-1252", "meta charset")
+check(vars("-*- enable-local-variables: nil; tab-width: 8 -*-").isEmpty, "variables can be turned off")
+check(vars(String(repeating: "x", count: 2000) + "\n# Local Variables:\n# tab-width: 3\n# End:\n").tabWidth == 3, "the end of a long file")
+check(vars("tab-width: 0").tabWidth == 1, "values are kept in range")
+check(Syntax.named("python") == .python && Syntax.named("C++") == .c && Syntax.named("sh") == .shell && Syntax.named("Shell Script") == .shell, "modes name syntaxes")
+
 // MARK: Line endings
 
 check(LineEnding.lf.normalize("a\r\nb\rc\nd\r\r\n\n") == "a\nb\nc\nd\n\n\n", "normalise to LF")

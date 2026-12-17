@@ -24,13 +24,33 @@ enum FormatMenu {
         LineEnding.allCases.map { item($0.menuTitle, #selector(Document.convertLineEndings), $0.rawValue) }
     }
 
+    /// Unicode and Western European directly in the menu, other regions in
+    /// submenus, since macOS can convert about 60 encodings.
     static func encodingItems() -> [NSMenuItem] {
+        func list(_ action: Selector) -> [NSMenuItem] {
+            var groups = [(String, [TextEncoding])]()
+            for encoding in TextEncoding.allCases {
+                if let i = groups.firstIndex(where: { $0.0 == encoding.group }) { groups[i].1.append(encoding) }
+                else { groups.append((encoding.group, [encoding])) }
+            }
+            let main = ["Unicode", "Western European"]
+            var items = [NSMenuItem]()
+            for name in main {
+                guard let group = groups.first(where: { $0.0 == name }) else { continue }
+                items += group.1.map { item($0.label, action, $0.rawValue) } + [.separator()]
+            }
+            for (name, encodings) in groups where !main.contains(name) {
+                let sub = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+                sub.submenu = NSMenu(title: name)
+                encodings.forEach { sub.submenu!.addItem(item($0.label, action, $0.rawValue)) }
+                items.append(sub)
+            }
+            return items
+        }
         let reopen = NSMenuItem(title: "Reopen With", action: nil, keyEquivalent: "")
         reopen.submenu = NSMenu()
-        TextEncoding.allCases.forEach { reopen.submenu!.addItem(item($0.label, #selector(Document.reopenWithEncoding), $0.rawValue)) }
-        return [.sectionHeader(title: "Convert To")]
-            + TextEncoding.allCases.map { item($0.label, #selector(Document.convertEncoding), $0.rawValue) }
-            + [.separator(), reopen]
+        list(#selector(Document.reopenWithEncoding)).forEach(reopen.submenu!.addItem)
+        return [.sectionHeader(title: "Convert To")] + list(#selector(Document.convertEncoding)) + [.separator(), reopen]
     }
 }
 
@@ -89,22 +109,34 @@ enum MainMenu {
 
         let recent = submenu("Open Recent", [])
         recent.submenu!.delegate = delegate
+        let favourites = submenu("Favourites", [])
+        favourites.submenu!.delegate = delegate
+        let openWith = submenu("Open With", [])
+        openWith.submenu!.delegate = delegate
         _ = add("File", [
             item("New", #selector(NSDocumentController.newDocument), "n"),
             item("New Tab", #selector(NSResponder.newWindowForTab), "t"),
             item("Open…", #selector(NSDocumentController.openDocument(_:)), "o"),
             recent,
+            favourites,
             line(),
             item("Close", #selector(NSWindow.performClose), "w"),
             item("Save…", #selector(NSDocument.save(_:)), "s"),
             item("Duplicate", #selector(NSDocument.duplicate(_:)), "S", [.command, .shift]),
             item("Save As…", #selector(NSDocument.saveAs), "S", [.command, .shift, .option]),
+            item("Save a Copy…", #selector(NSDocument.saveTo(_:))),
             item("Rename…", #selector(NSDocument.rename(_:))),
             item("Move To…", #selector(NSDocument.move(_:))),
             submenu("Revert To", [
                 item("Last Saved Version", #selector(NSDocument.revertToSaved)),
                 item("Browse All Versions…", #selector(NSDocument.browseVersions)),
             ]),
+            item("Read Only", #selector(Document.toggleReadOnly)),
+            line(),
+            openWith,
+            item("Show in Finder", #selector(Document.revealInFinder), "R", [.command, .shift]),
+            item("Copy Path", #selector(Document.copyPath), "C", [.command, .control]),
+            item("Add to Favourites", #selector(Document.addToFavourites)),
             line(),
             item("Page Setup…", #selector(NSDocument.runPageLayout), "P", [.command, .shift]),
             item("Print…", #selector(NSDocument.printDocument), "p"),

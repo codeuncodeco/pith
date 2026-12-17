@@ -74,7 +74,7 @@ func saveSync(_ document: Document, _ operation: NSDocument.SaveOperationType = 
 
 // MARK: Files keep their bytes
 
-for encoding in TextEncoding.allCases {
+for encoding in TextEncoding.allCases where encoding.group == "Unicode" || [.windows1252, .latin1, .macRoman].contains(encoding) {
     let data = encoding.encode("name\tcafé\r\nlong enough to recognise\rmixed\n")!
     let document = try open(data, name: "bytes-\(encoding.rawValue).txt")
     if encoding != .macRoman, encoding != .latin1 { expect(document.encoding, encoding, "detected encoding") }
@@ -178,6 +178,168 @@ do {
     let end = Date(timeIntervalSinceNow: 5)
     while !finished, Date() < end { pump() }
     expect(try String(contentsOf: document.fileURL!, encoding: .utf8), "draft two\n", "autosaved to the file itself")
+    document.finish()
+}
+
+// MARK: Files, encodings and saving
+
+do {   // every encoding macOS converts keeps its bytes once chosen
+    let sample = "name\tcafé\r\nlong enough to recognise\rmixed\n"
+    let plain = "name\tcafe\r\nlong enough to recognise\rmixed\n"
+    var tried = 0
+    for encoding in TextEncoding.allCases where encoding.group != "Unicode" && ![.windows1252, .latin1, .macRoman].contains(encoding) {
+        guard let data = encoding.encode(sample) ?? encoding.encode(plain) else { continue }
+        let document = try open(data, name: "legacy-\(encoding.rawValue).txt")
+        if document.encoding != encoding {
+            let item = NSMenuItem(title: encoding.label, action: #selector(Document.reopenWithEncoding), keyEquivalent: "")
+            item.representedObject = encoding.rawValue
+            document.reopenWithEncoding(item)
+            pump()
+        }
+        expect(document.encoding, encoding, "reopened as \(encoding.label)")
+        check(document.storage.string == sample || document.storage.string == plain, "\(encoding.label) text: \(document.storage.string.debugDescription)")
+        check(saveSync(document) == nil, "\(encoding.label) saves")
+        expect(try Data(contentsOf: document.fileURL!), data, "unedited \(encoding.label) file")
+        document.finish()
+        tried += 1
+    }
+    check(tried > 40, "legacy encodings tried: \(tried)")
+
+    let items = FormatMenu.encodingItems()
+    func leaves(_ items: [NSMenuItem]) -> Int {
+        items.reduce(0) { $0 + ($1.submenu.map { leaves($0.items) } ?? ($1.action == #selector(Document.convertEncoding) ? 1 : 0)) }
+    }
+    expect(leaves(items), TextEncoding.allCases.count, "every encoding is in Convert To")
+    check(items.filter { $0.submenu != nil }.count > 5, "regions are grouped into submenus")
+}
+
+do {   // settings written in the file
+    let text = "# -*- tab-width: 8; indent-tabs-mode: t; mode: python -*-\nif x:\n\tpass\n"
+    let document = try open(text, name: "vars.txt")
+    expect(document.view.tabWidth, 8, "tab-width from the file")
+    expect(document.view.insertsSpaces, false, "indent-tabs-mode from the file")
+    expect(document.syntax, .python, "mode from the file")
+    document.finish()
+    UserDefaults.standard.set(false, forKey: EditorSettings.Key.fileVariables)
+    let ignored = try open(text, name: "vars-off.txt")
+    expect(ignored.view.tabWidth, EditorSettings.current.tabWidth, "file variables can be turned off")
+    expect(ignored.syntax, .plain, "mode ignored when off")
+    ignored.finish()
+    UserDefaults.standard.removeObject(forKey: EditorSettings.Key.fileVariables)
+}
+
+do {   // new documents and the autosave switch
+    UserDefaults.standard.set(TextEncoding.utf16LE.rawValue, forKey: EditorSettings.Key.newEncoding)
+    UserDefaults.standard.set(LineEnding.crlf.rawValue, forKey: EditorSettings.Key.newLineEnding)
+    let blank = Document()
+    expect(blank.encoding, .utf16LE, "new document encoding")
+    expect(blank.lineEnding, .crlf, "new document line endings")
+    UserDefaults.standard.removeObject(forKey: EditorSettings.Key.newEncoding)
+    UserDefaults.standard.removeObject(forKey: EditorSettings.Key.newLineEnding)
+    expect(Document().encoding, .utf8, "default encoding")
+    check(Document.autosavesInPlace, "autosave on by default")
+    UserDefaults.standard.set(false, forKey: EditorSettings.Key.autosave)
+    check(!Document.autosavesInPlace, "autosave can be turned off")
+    UserDefaults.standard.removeObject(forKey: EditorSettings.Key.autosave)
+}
+
+do {   // tidying on ⌘S only
+    UserDefaults.standard.set(true, forKey: EditorSettings.Key.trimOnSave)
+    UserDefaults.standard.set(true, forKey: EditorSettings.Key.fixEndingsOnSave)
+    let document = try open("one  \r\ntwo\t\nthree   \r\n", name: "tidy.txt")
+    document.select(3)
+    document.type("!")
+    var finished = false
+    document.autosave(withImplicitCancellability: false) { _ in finished = true }
+    var end = Date(timeIntervalSinceNow: 5)
+    while !finished, Date() < end { pump() }
+    expect(document.storage.string, "one!  \r\ntwo\t\nthree   \r\n", "autosave leaves the text alone")
+    document.select(9)   // after the t of "two"
+    document.save(nil)
+    end = Date(timeIntervalSinceNow: 5)
+    while document.isDocumentEdited, Date() < end { pump() }
+    expect(document.storage.string, "one!\r\ntwo\r\nthree\r\n", "⌘S trims and makes endings consistent")
+    expect(try String(contentsOf: document.fileURL!, encoding: .utf8), "one!\r\ntwo\r\nthree\r\n", "tidied file on disk")
+    expect(document.view.selectedRange().location, 7, "insertion point stays in place")
+    document.undoManager!.undo()
+    expect(document.storage.string, "one!  \r\ntwo\t\nthree   \r\n", "one undo reverses the tidying")
+    document.finish()
+    UserDefaults.standard.removeObject(forKey: EditorSettings.Key.trimOnSave)
+    UserDefaults.standard.removeObject(forKey: EditorSettings.Key.fixEndingsOnSave)
+}
+
+do {   // when another app changes the file: keep, or ask
+    UserDefaults.standard.set("ignore", forKey: EditorSettings.Key.fileChanged)
+    let document = try open("before\n", name: "kept.txt")
+    try Data("after\n".utf8).write(to: document.fileURL!)
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 5)], ofItemAtPath: document.fileURL!.path)
+    document.reloadIfChangedOnDisk()
+    expect(document.storage.string, "before\n", "keeps its version when set to")
+
+    UserDefaults.standard.set("ask", forKey: EditorSettings.Key.fileChanged)
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 10)], ofItemAtPath: document.fileURL!.path)
+    document.reloadIfChangedOnDisk()
+    pump()
+    if let sheet = document.window.attachedSheet {
+        document.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+        pump()
+        expect(document.storage.string, "before\n", "Keep This Version")
+        document.reloadIfChangedOnDisk()
+        pump()
+        check(document.window.attachedSheet == nil, "doesn't ask twice about the same change")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 15)], ofItemAtPath: document.fileURL!.path)
+        document.reloadIfChangedOnDisk()
+        pump()
+        if let again = document.window.attachedSheet { document.window.endSheet(again, returnCode: .alertFirstButtonReturn) }
+        pump()
+        expect(document.storage.string, "after\n", "Reload")
+    } else {
+        check(false, "asks before reloading")
+    }
+    document.finish()
+    UserDefaults.standard.removeObject(forKey: EditorSettings.Key.fileChanged)
+}
+
+do {   // .LOG files
+    let document = try open(".LOG\nfirst entry\n", name: "diary.txt")
+    pump()
+    let lines = document.storage.string.split(separator: "\n", omittingEmptySubsequences: false)
+    expect(lines.count, 4, "a date line was added: \(document.storage.string.debugDescription)")
+    check(lines.count == 4 && lines[2].contains(String(Calendar.current.component(.year, from: Date()))), "line holds the date")
+    expect(document.view.selectedRange().location, document.storage.length, "ready to type the next entry")
+    document.finish()
+    let plain = try open("Not a log\n", name: "notlog.txt")
+    expect(plain.storage.string, "Not a log\n", "other files are left alone")
+    plain.finish()
+}
+
+do {   // read only, favourites, open with
+    let document = try open("text\n", name: "locked.txt")
+    NSDocumentController.shared.addDocument(document)
+    document.toggleReadOnly(nil)
+    pump()
+    check(!document.view.isEditable, "read only stops typing")
+    expect(document.window.subtitle, "Read Only", "window says read only")
+    let upper = TextCommand.uppercase.menuItem()
+    check(!document.view.validateMenuItem(upper), "text commands disabled when read only")
+    document.toggleReadOnly(nil)
+    pump()
+    check(document.view.isEditable, "editable again")
+    expect(document.window.subtitle, "", "subtitle cleared")
+
+    let url = document.fileURL!
+    Favourites.toggle(url)
+    check(Favourites.contains(url), "added to favourites")
+    let favourites = NSMenu(title: "Favourites")
+    delegate.menuNeedsUpdate(favourites)
+    check(favourites.items.contains { ($0.representedObject as? URL) == url }, "favourite listed in the menu")
+    Favourites.toggle(url)
+    check(!Favourites.contains(url), "removed from favourites")
+
+    let openWith = NSMenu(title: "Open With")
+    delegate.fillOpenWith(openWith, for: url)
+    check(openWith.items.contains { $0.representedObject is URL }, "apps listed in Open With: \(openWith.items.map(\.title))")
+    check(openWith.items.last?.action == #selector(Document.openWithOtherApplication), "Other… at the end")
     document.finish()
 }
 
@@ -588,12 +750,33 @@ do {
     check(operation.run(), "print job ran")
     let pages = CGPDFDocument(pdf as CFURL)?.numberOfPages ?? 0
     check(pages > 3 && pages < 12, "300 lines printed on \(pages) pages")
+    expect(operation.printInfo.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] as? Bool, true, "header and footer by default")
+
+    UserDefaults.standard.set(20.0, forKey: EditorSettings.Key.printSize)
+    UserDefaults.standard.set(false, forKey: EditorSettings.Key.printHeader)
+    let big = folder.appendingPathComponent("big.pdf")
+    let second = try document.printOperation(withSettings: [.jobDisposition: NSPrintInfo.JobDisposition.save, .jobSavingURL: big])
+    second.showsPrintPanel = false
+    second.showsProgressPanel = false
+    check(second.run(), "second print job ran")
+    let bigPages = CGPDFDocument(big as CFURL)?.numberOfPages ?? 0
+    check(bigPages > pages, "larger print size takes more pages: \(bigPages) vs \(pages)")
+    expect(second.printInfo.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] as? Bool, false, "header and footer can be turned off")
+    UserDefaults.standard.removeObject(forKey: EditorSettings.Key.printSize)
+    UserDefaults.standard.removeObject(forKey: EditorSettings.Key.printHeader)
     document.finish()
 }
 
 // MARK: Screenshots
 
+var screenLocked: Bool {
+    (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+}
+
+/// Window captures come back blank while the screen is locked, so pixel
+/// checks are skipped then, and say so.
 func capture(_ window: NSWindow) -> NSBitmapImageRep? {
+    if screenLocked { print("  skipped a pixel check: the screen is locked"); return nil }
     pump(0.4)
     return CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming]).map(NSBitmapImageRep.init)
 }
@@ -705,7 +888,7 @@ if let i = arguments.firstIndex(of: "--snapshots"), i + 1 < arguments.count {
     delegate.showSettings(nil)
     if let window = app.windows.first(where: { $0.title == "Settings" }) { snapshot(window, "settings", in: out); window.close() }
     else { check(false, "settings window opens") }
-    for (tab, name) in [(1, "editing"), (2, "view"), (3, "colours")] {
+    for (tab, name) in [(1, "editing"), (2, "view"), (3, "files"), (4, "colours")] {
         let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(tab: tab)))
         window.orderFrontRegardless()
         snapshot(window, "settings-\(name)", in: out)

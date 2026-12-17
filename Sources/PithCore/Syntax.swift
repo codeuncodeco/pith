@@ -157,6 +157,28 @@ public enum Syntax: String, CaseIterable, Sendable {
         ("php", .php), ("swift", .swift), ("make", .makefile),
     ]
 
+    /// The syntax a file variable such as `mode: python` names: by raw value,
+    /// label, an extension, or an interpreter.
+    public static func named(_ name: String) -> Syntax? {
+        let lower = name.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !lower.isEmpty else { return nil }
+        if let match = Syntax(rawValue: lower) { return match }
+        if let match = allCases.first(where: { $0.label.lowercased() == lower || $0.extensions.contains(lower) }) { return match }
+        if let match = interpreters.first(where: { $0.0.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) == lower }) { return match.1 }
+        switch lower {
+        case "text", "fundamental", "plain": return .plain
+        case "objc", "objective-c", "c++", "cpp": return .c
+        case "js", "node": return .javascript
+        case "sh", "bash", "zsh": return .shell
+        case "conf", "ini", "properties": return .config
+        case "make", "gnumakefile": return .makefile
+        case "docker": return .dockerfile
+        case "hcl": return .terraform
+        case "less", "sass": return .scss
+        default: return nil
+        }
+    }
+
     /// Picks a syntax from the file name, then from the start of the text.
     /// `overrides` maps lowercase extensions to the syntax the user chose for them.
     public static func detect(fileName: String?, firstLine: String, overrides: [String: Syntax] = [:]) -> Syntax {

@@ -12,8 +12,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     private lazy var gutter = LineNumberGutter(scrollView: scrollView)
     let statusBar = StatusBar()
     private var statusHeight: NSLayoutConstraint!
+    /// The app's settings with the file's own variables on top.
     private var settings = EditorSettings.current
     private var zoom = 0.0
+    private var stampedLog = false
     private var observers = [NSObjectProtocol]()
 
     init(document: Document) {
@@ -27,6 +29,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     // MARK: Building the view
 
     override func loadView() {
+        settings = EditorSettings.current.applying(document.fileVariables)
         let container = NSTextContainer(size: NSSize(width: 800, height: CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = 6
         layoutManager.textContainer = container
@@ -131,6 +134,13 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         applyWindowSettings(settings)
         view.window?.makeFirstResponder(textView)
         updateStatus()
+        updateReadOnly()
+        if !stampedLog { stampedLog = true; document.stampLogIfNeeded() }
+    }
+
+    private func updateReadOnly() {
+        textView.isEditable = !document.isReadOnly
+        view.window?.subtitle = document.isReadOnly ? "Read Only" : ""
     }
 
     func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation,
@@ -143,7 +153,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     // MARK: Settings
 
     private func settingsChanged() {
-        let new = EditorSettings.current
+        let new = EditorSettings.current.applying(document.fileVariables)
         guard new != settings else { return }
         let old = settings
         settings = new
@@ -395,6 +405,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
             textView.typingAttributes = settings.attributes(zoom: zoom)
             textView.setSelectedRange(NSRange(location: min(selection.location, document.storage.length), length: 0))
         }
+        if textReplaced { settingsChanged() }
+        updateReadOnly()
         if highlighter.syntax != document.syntax { highlighter.setSyntax(document.syntax) }
         textView.syntax = document.syntax
         textView.lineEnding = document.lineEnding
