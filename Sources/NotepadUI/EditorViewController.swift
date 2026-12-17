@@ -1,0 +1,340 @@
+import AppKit
+import NotepadCore
+
+final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLayoutManagerDelegate {
+    private unowned let document: Document
+    private let contentStorage = NSTextContentStorage()
+    private let layoutManager = NSTextLayoutManager()
+    private(set) var textView: EditorTextView!
+    private(set) var highlighter: Highlighter
+    let scrollView = EditorScrollView()
+    private lazy var gutter = LineNumberGutter(scrollView: scrollView)
+    let statusBar = StatusBar()
+    private var statusHeight: NSLayoutConstraint!
+    private var settings = EditorSettings.current
+    private var zoom = 0.0
+    private var observers = [NSObjectProtocol]()
+
+    init(document: Document) {
+        self.document = document
+        highlighter = Highlighter(storage: document.storage, syntax: document.syntax)
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    // MARK: Building the view
+
+    override func loadView() {
+        let container = NSTextContainer(size: NSSize(width: 800, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 6
+        layoutManager.textContainer = container
+        layoutManager.delegate = self
+        contentStorage.textStorage = document.storage
+        contentStorage.addTextLayoutManager(layoutManager)
+        contentStorage.primaryTextLayoutManager = layoutManager
+
+        textView = EditorTextView(frame: NSRect(x: 0, y: 0, width: 800, height: 560), textContainer: container)
+        textView.delegate = self
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.usesFindBar = true
+        textView.isIncrementalSearchingEnabled = true
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.isAutomaticLinkDetectionEnabled = false
+        textView.isContinuousSpellCheckingEnabled = false
+        textView.smartInsertDeleteEnabled = false
+        textView.backgroundColor = Theme.background
+        textView.insertionPointColor = .controlAccentColor
+        textView.selectedTextAttributes = [.backgroundColor: NSColor.selectedTextBackgroundColor]
+        textView.textContainerInset = NSSize(width: 2, height: 8)
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.autoresizingMask = [.width]
+        textView.setAccessibilityLabel("Document text")
+
+        scrollView.documentView = textView
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = Theme.background
+        scrollView.linePosition = { [weak self] in self?.linePosition() }
+        scrollView.scrollToFraction = { [weak self] in self?.scroll(toFraction: $0) }
+
+        gutter.textView = textView
+        gutter.clientView = textView
+        gutter.highlighter = highlighter
+        scrollView.verticalRulerView = gutter
+        scrollView.hasVerticalRuler = true
+        highlighter.attach(to: layoutManager)
+
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 840, height: 600))
+        for view in [scrollView, statusBar] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(view)
+        }
+        statusHeight = statusBar.topAnchor.constraint(equalTo: root.bottomAnchor, constant: -26)
+        NSLayoutConstraint.activate([
+            statusHeight,
+            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+        ])
+        view = root
+        apply(settings, textChanged: false)
+        updateMenus()
+
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: nil) { [weak self] _ in
+                self?.gutter.needsDisplay = true
+                self?.noteScroll()
+            },
+            center.addObserver(forName: NSView.frameDidChangeNotification, object: textView, queue: nil) { [weak self] _ in
+                self?.gutter.needsDisplay = true
+            },
+            center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.settingsChanged()
+            },
+        ]
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        view.window?.makeFirstResponder(textView)
+        updateStatus()
+    }
+
+    func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation,
+                           in element: NSTextElement) -> NSTextLayoutFragment {
+        settings.invisibles
+            ? InvisiblesFragment(textElement: element, range: element.elementRange)
+            : NSTextLayoutFragment(textElement: element, range: element.elementRange)
+    }
+
+    // MARK: Settings
+
+    private func settingsChanged() {
+        let new = EditorSettings.current
+        guard new != settings else { return }
+        let old = settings
+        settings = new
+        let textChanged = old.fontName != new.fontName || old.fontSize != new.fontSize || old.tabWidth != new.tabWidth
+        apply(new, textChanged: textChanged)
+        if old.invisibles != new.invisibles {
+            keepingPosition { layoutManager.invalidateLayout(for: layoutManager.documentRange) }
+        }
+    }
+
+    private func apply(_ s: EditorSettings, textChanged: Bool) {
+        let attributes = s.attributes(zoom: zoom)
+        textView.typingAttributes = attributes
+        textView.font = attributes[.font] as? NSFont
+        textView.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
+        textView.tabWidth = s.tabWidth
+        textView.insertsSpaces = s.insertSpaces
+        textView.lineEnding = document.lineEnding
+        textView.highlightsCurrentLine = s.currentLine
+        if textChanged { keepingPosition { document.storage.setAttributes(attributes, range: NSRange(location: 0, length: document.storage.length)) } }
+
+        let container = textView.textContainer!
+        if container.widthTracksTextView != s.wrapLines || textView.isHorizontallyResizable == s.wrapLines {
+            keepingPosition {
+                textView.isHorizontallyResizable = !s.wrapLines
+                textView.autoresizingMask = s.wrapLines ? [.width] : [.width, .height]
+                container.widthTracksTextView = s.wrapLines
+                scrollView.hasHorizontalScroller = !s.wrapLines
+                if s.wrapLines {
+                    textView.setFrameSize(NSSize(width: scrollView.contentSize.width, height: textView.frame.height))
+                    container.size = NSSize(width: scrollView.contentSize.width, height: .greatestFiniteMagnitude)
+                } else {
+                    container.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+                }
+            }
+        }
+        gutter.fontSize = max(8, (s.fontSize + zoom) * 0.85)
+        scrollView.rulersVisible = s.lineNumbers
+        statusBar.isHidden = !s.statusBar
+        statusHeight.constant = s.statusBar ? -26 : 0
+        updateGutterWidth()
+        textView.needsDisplay = true
+    }
+
+    private func updateGutterWidth() {
+        let width = gutter.idealWidth
+        if gutter.ruleThickness != width { gutter.ruleThickness = width }
+        gutter.needsDisplay = true
+    }
+
+    private func keepingPosition(_ change: () -> Void) {
+        let top = isViewLoaded ? gutter.visibleLines.lowerBound : 0
+        change()
+        if top > 0 { scroll(toLine: top) }
+    }
+
+    @objc func zoomIn(_ sender: Any?) { setZoom(zoom + 1) }
+    @objc func zoomOut(_ sender: Any?) { setZoom(zoom - 1) }
+    @objc func resetZoom(_ sender: Any?) { setZoom(0) }
+
+    private func setZoom(_ value: Double) {
+        let new = min(60, max(6 - settings.fontSize, value))
+        guard new != zoom else { return }
+        zoom = new
+        apply(settings, textChanged: true)
+    }
+
+    // MARK: Scrolling by line
+
+    private func linePosition() -> (value: Double, proportion: Double)? {
+        let count = highlighter.index.count
+        let lines = gutter.visibleLines
+        guard !lines.isEmpty else { return nil }
+        if lines.lowerBound == 0, lines.upperBound >= count, textView.frame.height <= scrollView.contentSize.height + 1 { return (0, 1) }
+        let visible = scrollView.documentVisibleRect
+        let proportion = min(1, Double(max(1, lines.count)) / Double(max(1, count)))
+        if visible.minY <= 0 { return (0, proportion) }
+        if lines.upperBound >= count, visible.maxY >= textView.frame.height - 1 { return (1, proportion) }
+        return (min(1, Double(lines.lowerBound) / Double(max(1, count - lines.count + 1))), proportion)
+    }
+
+    private func scroll(toFraction fraction: Double) {
+        if fraction >= 1 { return textView.scrollToEndOfDocument(nil) }
+        let span = max(0, highlighter.index.count - gutter.visibleLines.count)
+        scroll(toLine: Int((Double(span) * fraction).rounded()))
+    }
+
+    /// Puts `line` (from zero) at the top of the window.
+    func scroll(toLine line: Int) {
+        let line = min(max(0, line), highlighter.index.count - 1)
+        let clip = scrollView.contentView
+        guard line > 0, let location = contentStorage.location(contentStorage.documentRange.location, offsetBy: highlighter.index.start(line)) else {
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: 0))
+            return scrollView.reflectScrolledClipView(clip)
+        }
+        // Moving there replaces estimated heights with real ones, so settle in a few steps.
+        for _ in 0..<3 {
+            layoutManager.ensureLayout(for: NSTextRange(location: location))
+            guard let fragment = layoutManager.textLayoutFragment(for: location) else { break }
+            let y = min(fragment.layoutFragmentFrame.minY + textView.textContainerOrigin.y, max(0, textView.frame.height - clip.bounds.height))
+            if abs(y - clip.bounds.minY) < 0.5 { break }
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+            layoutManager.textViewportLayoutController.layoutViewport()
+        }
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    // MARK: Keeping typing fast
+
+    private var lastScrollY = 0.0
+    private var distanceScrolled = 0.0
+
+    private func noteScroll() {
+        let bounds = scrollView.contentView.bounds
+        distanceScrolled += min(abs(bounds.minY - lastScrollY), bounds.height)
+        lastScrollY = bounds.minY
+        guard distanceScrolled > bounds.height * 20 else { return }
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(forgetOffscreenText), object: nil)
+        perform(#selector(forgetOffscreenText), with: nil, afterDelay: 0.25)
+    }
+
+    /// TextKit remembers every paragraph it has shown and renumbers all those
+    /// after the insertion point on each keystroke. After scrolling through
+    /// 1,200 pages that took 38 ms per key; without them it takes 1.5 ms.
+    /// Marking the text below the window as changed makes TextKit forget it.
+    @objc private func forgetOffscreenText() {
+        guard !textView.hasMarkedText(), let end = layoutManager.textViewportLayoutController.viewportRange?.endLocation else { return }
+        distanceScrolled = 0
+        let offset = contentStorage.offset(from: contentStorage.documentRange.location, to: end)
+        let rest = NSRange(location: offset, length: document.storage.length - offset)
+        if rest.length > 0 { document.storage.edited(.editedAttributes, range: rest, changeInLength: 0) }
+    }
+
+    // MARK: Text changes
+
+    func textDidChange(_ notification: Notification) {
+        highlighter.didEdit(visible: gutter.visibleLines)
+        updateGutterWidth()
+        updateStatus()
+    }
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        gutter.needsDisplay = true
+        updateStatus()
+    }
+
+    /// The document replaced its text, encoding, line endings or syntax.
+    func documentChanged(textReplaced: Bool) {
+        guard isViewLoaded else { return }
+        if textReplaced {
+            let selection = textView.selectedRange()
+            textView.typingAttributes = settings.attributes(zoom: zoom)
+            textView.setSelectedRange(NSRange(location: min(selection.location, document.storage.length), length: 0))
+        }
+        if highlighter.syntax != document.syntax { highlighter.setSyntax(document.syntax) }
+        textView.lineEnding = document.lineEnding
+        updateGutterWidth()
+        updateStatus()
+        updateMenus()
+    }
+
+    // MARK: Status bar
+
+    private func updateStatus() {
+        guard settings.statusBar, textView != nil else { return }
+        let ranges = textView.selectedRanges.map(\.rangeValue)
+        let selection = ranges.first ?? NSRange()
+        let index = highlighter.index
+        statusBar.show(line: index.line(at: selection.location) + 1, lineCount: index.count,
+                       column: textView.column(at: selection.location) + 1,
+                       selected: ranges.reduce(0) { $0 + $1.length }, carets: ranges.count,
+                       characters: document.storage.length)
+    }
+
+    private func updateMenus() {
+        StatusBar.fill(statusBar.syntax, title: highlighter.isTooLarge ? "Plain Text (large file)" : document.syntax.label, items: FormatMenu.syntaxItems())
+        StatusBar.fill(statusBar.encoding, title: document.encoding.label, items: FormatMenu.encodingItems())
+        StatusBar.fill(statusBar.lineEnding, title: document.hasMixedLineEndings ? "Mixed" : document.lineEnding.label, items: FormatMenu.lineEndingItems())
+    }
+
+    // MARK: Go to line
+
+    @objc func goToLine(_ sender: Any?) {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Go to Line"
+        alert.informativeText = "Enter a line from 1 to \(highlighter.index.count.formatted()). Add a column with a colon, as in 12:5."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+        field.setAccessibilityLabel("Line number")
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Go")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn, self?.go(to: field.stringValue) == false { NSSound.beep() }
+        }
+    }
+
+    @discardableResult
+    func go(to input: String) -> Bool {
+        let parts = input.split(separator: ":").map { Int($0.filter { $0.isASCII && $0.isNumber }) }
+        guard let first = parts.first, let number = first else { return false }
+        let line = min(max(1, number), highlighter.index.count) - 1
+        let start = highlighter.index.start(line)
+        var length = highlighter.end(of: line) - start
+        let text = document.storage.mutableString
+        while length > 0, [10, 13].contains(text.character(at: start + length - 1)) { length -= 1 }
+        let column = parts.count > 1 ? (parts[1] ?? 1) : 1
+        textView.setSelectedRange(NSRange(location: start + min(max(0, column - 1), length), length: 0))
+        let visible = gutter.visibleLines
+        if !visible.dropFirst().dropLast(2).contains(line) { scroll(toLine: max(0, line - visible.count / 3)) }
+        textView.scrollRangeToVisible(textView.selectedRange())
+        return true
+    }
+}

@@ -1,0 +1,171 @@
+import AppKit
+import NotepadCore
+
+/// Items shared by the Format menu and the status bar. They find the current
+/// document through the responder chain.
+enum FormatMenu {
+    private static func item(_ title: String, _ action: Selector, _ value: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.representedObject = value
+        return item
+    }
+
+    static func syntaxItems() -> [NSMenuItem] {
+        Syntax.allCases.map { item($0.label, #selector(Document.chooseSyntax), $0.rawValue) }
+    }
+
+    static func lineEndingItems() -> [NSMenuItem] {
+        LineEnding.allCases.map { item($0.menuTitle, #selector(Document.convertLineEndings), $0.rawValue) }
+    }
+
+    static func encodingItems() -> [NSMenuItem] {
+        let reopen = NSMenuItem(title: "Reopen With", action: nil, keyEquivalent: "")
+        reopen.submenu = NSMenu()
+        TextEncoding.allCases.forEach { reopen.submenu!.addItem(item($0.label, #selector(Document.reopenWithEncoding), $0.rawValue)) }
+        return [.sectionHeader(title: "Convert To")]
+            + TextEncoding.allCases.map { item($0.label, #selector(Document.convertEncoding), $0.rawValue) }
+            + [.separator(), reopen]
+    }
+}
+
+enum MainMenu {
+    static func make(_ delegate: AppDelegate) -> NSMenu {
+        let main = NSMenu()
+        func add(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
+            let menu = NSMenu(title: title)
+            items.forEach(menu.addItem)
+            let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            holder.submenu = menu
+            main.addItem(holder)
+            return menu
+        }
+        func item(_ title: String, _ action: Selector?, _ key: String = "", _ flags: NSEvent.ModifierFlags = .command,
+                  tag: Int = 0, target: AnyObject? = nil) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = flags
+            item.tag = tag
+            item.target = target
+            return item
+        }
+        func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+            let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            holder.submenu = NSMenu(title: title)
+            items.forEach(holder.submenu!.addItem)
+            return holder
+        }
+        func toggle(_ title: String, _ key: String, _ shortcut: String = "", _ flags: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let result = item(title, #selector(AppDelegate.toggleSetting), shortcut, flags, target: delegate)
+            result.representedObject = key
+            return result
+        }
+        let line = NSMenuItem.separator
+
+        let services = submenu("Services", [])
+        NSApp.servicesMenu = services.submenu
+        _ = add(appName, [
+            item("About \(appName)", #selector(AppDelegate.showAbout), target: delegate),
+            line(),
+            item("Settings…", #selector(AppDelegate.showSettings), ",", target: delegate),
+            line(),
+            services,
+            line(),
+            item("Hide \(appName)", #selector(NSApplication.hide), "h"),
+            item("Hide Others", #selector(NSApplication.hideOtherApplications), "h", [.command, .option]),
+            item("Show All", #selector(NSApplication.unhideAllApplications)),
+            line(),
+            item("Quit \(appName)", #selector(NSApplication.terminate), "q"),
+        ])
+
+        let recent = submenu("Open Recent", [])
+        recent.submenu!.delegate = delegate
+        _ = add("File", [
+            item("New", #selector(NSDocumentController.newDocument), "n"),
+            item("New Tab", #selector(NSResponder.newWindowForTab), "t"),
+            item("Open…", #selector(NSDocumentController.openDocument(_:)), "o"),
+            recent,
+            line(),
+            item("Close", #selector(NSWindow.performClose), "w"),
+            item("Save…", #selector(NSDocument.save(_:)), "s"),
+            item("Duplicate", #selector(NSDocument.duplicate(_:)), "S", [.command, .shift]),
+            item("Save As…", #selector(NSDocument.saveAs), "S", [.command, .shift, .option]),
+            item("Rename…", #selector(NSDocument.rename(_:))),
+            item("Move To…", #selector(NSDocument.move(_:))),
+            submenu("Revert To", [
+                item("Last Saved Version", #selector(NSDocument.revertToSaved)),
+                item("Browse All Versions…", #selector(NSDocument.browseVersions)),
+            ]),
+            line(),
+            item("Page Setup…", #selector(NSDocument.runPageLayout), "P", [.command, .shift]),
+            item("Print…", #selector(NSDocument.printDocument), "p"),
+        ])
+
+        let find = #selector(NSTextView.performFindPanelAction)
+        func finder(_ action: NSTextFinder.Action) -> Int { action.rawValue }
+        _ = add("Edit", [
+            item("Undo", Selector(("undo:")), "z"),
+            item("Redo", Selector(("redo:")), "Z", [.command, .shift]),
+            line(),
+            item("Cut", #selector(NSText.cut), "x"),
+            item("Copy", #selector(NSText.copy(_:)), "c"),
+            item("Paste", #selector(NSText.paste), "v"),
+            item("Delete", #selector(NSText.delete)),
+            item("Select All", #selector(NSText.selectAll), "a"),
+            line(),
+            submenu("Find", [
+                item("Find…", find, "f", tag: finder(.showFindInterface)),
+                item("Find and Replace…", find, "f", [.command, .option], tag: finder(.showReplaceInterface)),
+                item("Find Next", find, "g", tag: finder(.nextMatch)),
+                item("Find Previous", find, "G", [.command, .shift], tag: finder(.previousMatch)),
+                item("Use Selection for Find", find, "e", tag: finder(.setSearchString)),
+                item("Jump to Selection", #selector(NSResponder.centerSelectionInVisibleArea), "j"),
+            ]),
+            item("Go to Line…", #selector(EditorViewController.goToLine), "l"),
+            line(),
+            item("Shift Left", #selector(EditorTextView.shiftLeft), "["),
+            item("Shift Right", #selector(EditorTextView.shiftRight), "]"),
+            line(),
+            submenu("Spelling", [
+                item("Check Document Now", #selector(NSText.checkSpelling), ";"),
+                item("Check Spelling While Typing", #selector(NSTextView.toggleContinuousSpellChecking)),
+            ]),
+            submenu("Speech", [
+                item("Start Speaking", #selector(NSTextView.startSpeaking)),
+                item("Stop Speaking", #selector(NSTextView.stopSpeaking)),
+            ]),
+        ])
+
+        _ = add("Format", [
+            submenu("Syntax", FormatMenu.syntaxItems()),
+            submenu("Text Encoding", FormatMenu.encodingItems()),
+            submenu("Line Endings", FormatMenu.lineEndingItems()),
+            line(),
+            toggle("Insert Spaces for Tabs", EditorSettings.Key.insertSpaces),
+        ])
+
+        _ = add("View", [
+            toggle("Wrap Lines", EditorSettings.Key.wrapLines, "l", [.command, .option]),
+            toggle("Line Numbers", EditorSettings.Key.lineNumbers),
+            toggle("Highlight Current Line", EditorSettings.Key.currentLine),
+            toggle("Show Invisibles", EditorSettings.Key.invisibles, "i", [.command, .shift]),
+            toggle("Status Bar", EditorSettings.Key.statusBar, "/"),
+            line(),
+            item("Zoom In", #selector(EditorViewController.zoomIn), "+"),
+            item("Zoom Out", #selector(EditorViewController.zoomOut), "-"),
+            item("Actual Size", #selector(EditorViewController.resetZoom), "0"),
+            line(),
+            item("Show Tab Bar", #selector(NSWindow.toggleTabBar)),
+            item("Enter Full Screen", #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
+        ])
+
+        NSApp.windowsMenu = add("Window", [
+            item("Minimize", #selector(NSWindow.performMiniaturize), "m"),
+            item("Zoom", #selector(NSWindow.performZoom)),
+            line(),
+            item("Bring All to Front", #selector(NSApplication.arrangeInFront)),
+        ])
+        NSApp.helpMenu = add("Help", [
+            item("License and Credits", #selector(AppDelegate.showCredits), target: delegate),
+        ])
+        return main
+    }
+}
