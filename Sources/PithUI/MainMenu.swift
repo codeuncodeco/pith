@@ -1,5 +1,5 @@
 import AppKit
-import NotepadCore
+import PithCore
 
 /// Items shared by the Format menu and the status bar. They find the current
 /// document through the responder chain.

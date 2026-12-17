@@ -1,5 +1,5 @@
 import AppKit
-import NotepadCore
+import PithCore
 
 /// Line numbers beside the text. Click or drag to select whole lines.
 final class LineNumberGutter: NSRulerView {

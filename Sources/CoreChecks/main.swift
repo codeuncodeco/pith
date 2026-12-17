@@ -1,5 +1,5 @@
 import Foundation
-import NotepadCore
+import PithCore
 
 // A plain program instead of XCTest, which needs a full Xcode install.
 // Run with: swift run CoreChecks

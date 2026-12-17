@@ -1,5 +1,5 @@
 import AppKit
-import NotepadCore
+import PithCore
 
 /// Keeps the line index current and colours text as it is laid out.
 ///

@@ -1,6 +1,6 @@
 import AppKit
-import NotepadCore
-@testable import NotepadUI
+import PithCore
+@testable import PithUI
 
 // Drives real editor windows. Run with:
 //   swift run EditorChecks [--speed file ...] [--snapshots folder]
@@ -23,7 +23,7 @@ app.delegate = delegate
 app.finishLaunching()
 setvbuf(stdout, nil, _IONBF, 0)
 
-let folder = FileManager.default.temporaryDirectory.appendingPathComponent("NotepadChecks-\(ProcessInfo.processInfo.processIdentifier)")
+let folder = FileManager.default.temporaryDirectory.appendingPathComponent("PithChecks-\(ProcessInfo.processInfo.processIdentifier)")
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
 func pump(_ seconds: Double = 0.02) {
@@ -105,7 +105,7 @@ do {
     document.view.insertBacktab(nil)
     expect(document.storage.string, "if x:\r\none\r\n", "unindent stops at the margin")
 
-    let board = NSPasteboard(name: .init("NotepadChecks"))
+    let board = NSPasteboard(name: .init("PithChecks"))
     board.clearContents()
     board.setString("a\nb", forType: .string)
     document.select(document.storage.length)
@@ -354,7 +354,7 @@ if let i = arguments.firstIndex(of: "--snapshots"), i + 1 < arguments.count {
     <!doctype html>
     <html lang="en">
     <head>
-      <title>Notepad &mdash; hello</title>
+      <title>Pith &mdash; hello</title>
       <style>
         body { font: 16px/1.5 system-ui; color: #24262b; margin: 0 }
         a:hover { color: rebeccapurple !important }

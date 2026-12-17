@@ -1,5 +1,5 @@
 import AppKit
-import NotepadCore
+import PithCore
 
 final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLayoutManagerDelegate {
     private unowned let document: Document

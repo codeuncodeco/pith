@@ -1,6 +1,6 @@
 import Foundation
 
-/// The encodings Notepad reads and writes. A byte order mark is part of the
+/// The encodings Pith reads and writes. A byte order mark is part of the
 /// identity, so an unedited file is always written back exactly as it was.
 public enum TextEncoding: String, CaseIterable, Sendable {
     case utf8, utf8BOM

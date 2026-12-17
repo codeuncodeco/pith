@@ -1,5 +1,5 @@
 import AppKit
-import NotepadCore
+import PithCore
 
 /// One quiet palette in two appearances.
 enum Theme {

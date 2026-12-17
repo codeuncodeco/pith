@@ -1,5 +1,5 @@
 import AppKit
-import NotepadUI
+import PithUI
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

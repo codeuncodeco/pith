@@ -1,10 +1,10 @@
-# Notepad
+# Pith
 
 A small, fast, native text editor for the Mac.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
-  <img src="docs/light.png" width="840" alt="Notepad showing an HTML file with line numbers, syntax colours and a status bar">
+  <img src="docs/light.png" width="840" alt="Pith showing an HTML file with line numbers, syntax colours and a status bar">
 </picture>
 
 Inspired by [Notepad2](https://www.flos-freeware.ch) by Florian Balmer, the light,
@@ -33,10 +33,10 @@ Needs macOS 14 or later. To build it you need only the Command Line Tools
 
 ```sh
 Scripts/bundle.sh
-open dist/Notepad.app
+open dist/Pith.app
 ```
 
-There is also a Homebrew formula in [Formula/notepad.rb](Formula/notepad.rb).
+There is also a Homebrew formula in [Formula/pith.rb](Formula/pith.rb).
 
 ## Speed
 
@@ -65,8 +65,8 @@ input methods, dictation, spelling and VoiceOver come from the system.
 
 | | |
 |---|---|
-| `Sources/NotepadCore` | Encodings, line index, lexers. No AppKit |
-| `Sources/NotepadUI` | Document, editor, gutter, status bar, menus |
+| `Sources/PithCore` | Encodings, line index, lexers. No AppKit |
+| `Sources/PithUI` | Document, editor, gutter, status bar, menus |
 | `Sources/CoreChecks` | Checks for the core, including random edits |
 | `Sources/EditorChecks` | Checks that drive real editor windows |
 
@@ -77,7 +77,7 @@ swift build -c release -Xswiftc -enable-testing --product EditorChecks
 .build/release/EditorChecks --speed some-big-file.js
 ```
 
-To add a language, write a lexer in `Sources/NotepadCore/Lexers` and list it in `Syntax.swift`.
+To add a language, write a lexer in `Sources/PithCore/Lexers` and list it in `Syntax.swift`.
 
 ## License
 

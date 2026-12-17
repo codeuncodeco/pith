@@ -1,5 +1,5 @@
 import AppKit
-import NotepadCore
+import PithCore
 
 /// Position and size on the left; syntax, encoding and line endings as menus on the right.
 final class StatusBar: NSView {

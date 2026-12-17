@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The app's name lives here and in Scripts/bundle.sh, and nowhere else.
-public let appName = "Notepad"
+public let appName = "Pith"
 
 /// What the user can change, read from UserDefaults in one go so editors can
 /// tell whether anything relevant to them is different.

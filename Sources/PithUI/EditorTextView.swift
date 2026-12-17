@@ -1,5 +1,5 @@
 import AppKit
-import NotepadCore
+import PithCore
 
 /// The text view itself: indentation, line endings on typing and pasting,
 /// the current line, and dropping files.

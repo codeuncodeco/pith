@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/Notepad.app. Needs only the Command Line Tools.
+# Builds dist/Pith.app. Needs only the Command Line Tools.
 #
 #   Scripts/bundle.sh            universal (Apple silicon and Intel)
 #   Scripts/bundle.sh --native   this Mac's architecture only, faster
@@ -9,8 +9,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-NAME="Notepad"
-BUNDLE_ID="com.codeuncode.notepad"
+NAME="Pith"
+BUNDLE_ID="com.codeuncode.pith"
 VERSION="$(cat VERSION)"
 APP="dist/$NAME.app"
 
@@ -19,9 +19,9 @@ if [ "${1:-}" = "--native" ]; then ARCHS="$(uname -m)"; else ARCHS="arm64 x86_64
 BINARIES=""
 for arch in $ARCHS; do
   # --disable-sandbox lets this run inside Homebrew's own build sandbox.
-  swift build -c release --product Notepad --disable-sandbox \
+  swift build -c release --product Pith --disable-sandbox \
     --triple "$arch-apple-macosx14.0" --scratch-path ".build/$arch"
-  BINARIES="$BINARIES .build/$arch/release/Notepad"
+  BINARIES="$BINARIES .build/$arch/release/Pith"
 done
 
 rm -rf "$APP"

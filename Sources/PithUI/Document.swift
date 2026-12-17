@@ -1,9 +1,9 @@
 import AppKit
-import NotepadCore
+import PithCore
 
 /// One text file. NSDocument supplies autosave, Versions, tabs, recent files,
 /// renaming from the title bar and warnings about conflicting changes.
-@objc(NotepadDocument)
+@objc(PithDocument)
 public final class Document: NSDocument {
     let storage = NSTextStorage()
     private(set) var encoding = TextEncoding.utf8

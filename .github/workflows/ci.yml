@@ -10,4 +10,4 @@ jobs:
       - run: swift run -c release CoreChecks
       - run: swift run EditorChecks
       - run: Scripts/bundle.sh
-      - run: codesign --verify --strict dist/Notepad.app
+      - run: codesign --verify --strict dist/Pith.app
