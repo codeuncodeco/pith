@@ -298,4 +298,14 @@ final class WindowController: NSWindowController {
         if let tab = document.windowControllers.first?.window { window.addTabbedWindow(tab, ordered: .above) }
         document.showWindows()
     }
+
+    /// The title can add the file's folder, or show its whole path.
+    override func windowTitle(forDocumentDisplayName name: String) -> String {
+        guard let url = (document as? NSDocument)?.fileURL else { return name }
+        switch UserDefaults.standard.string(forKey: EditorSettings.Key.titleStyle) {
+        case "folder": return "\(name) — \(url.deletingLastPathComponent().lastPathComponent)"
+        case "path": return (url.path as NSString).abbreviatingWithTildeInPath
+        default: return name
+        }
+    }
 }

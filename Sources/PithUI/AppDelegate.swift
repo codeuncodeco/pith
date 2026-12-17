@@ -26,9 +26,33 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: key), forKey: key)
     }
 
+    /// Items that pick one value for a setting carry [key, value].
+    @objc func chooseSetting(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
+        UserDefaults.standard.set(pair[1], forKey: pair[0])
+    }
+
+    @objc func chooseLongLineColumn(_ sender: Any?) {
+        let current = UserDefaults.standard.integer(forKey: EditorSettings.Key.longLineColumn)
+        Prompt.ask(NSApp.keyWindow, title: "Long Line Marker", message: "Mark text that goes past this column.",
+                   fields: [.init(label: "Column:", key: "longLineColumn", initial: String(current), width: 80)],
+                   button: "Set", validate: { Int($0[0]).map { (1...1000).contains($0) } ?? false }) { answer in
+            UserDefaults.standard.set(Int(answer.texts[0]) ?? current, forKey: EditorSettings.Key.longLineColumn)
+            if UserDefaults.standard.string(forKey: EditorSettings.Key.longLineMode) == "off" {
+                UserDefaults.standard.set("line", forKey: EditorSettings.Key.longLineMode)
+            }
+        }
+    }
+
     public func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleSetting), let key = item.representedObject as? String {
             item.state = UserDefaults.standard.bool(forKey: key) ? .on : .off
+        }
+        if item.action == #selector(chooseSetting), let pair = item.representedObject as? [String], pair.count == 2 {
+            item.state = UserDefaults.standard.string(forKey: pair[0]) == pair[1] ? .on : .off
+        }
+        if item.action == #selector(chooseLongLineColumn) {
+            item.title = "Column \(UserDefaults.standard.integer(forKey: EditorSettings.Key.longLineColumn))…"
         }
         return true
     }

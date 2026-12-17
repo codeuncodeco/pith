@@ -15,6 +15,11 @@ final class EditorTextView: NSTextView {
     var backspaceUnindents = false
     var autoCloseTags = false
     var highlightsCurrentLine = true
+    var indentGuides = false { didSet { if oldValue != indentGuides { needsDisplay = true } } }
+    var longLineMode = "off" { didSet { if oldValue != longLineMode { needsDisplay = true } } }
+    var longLineColumn = 80 { didSet { if oldValue != longLineColumn { needsDisplay = true } } }
+    /// The width of a space in the current font, for columns.
+    var columnWidth: CGFloat = 7.8
     var syntax = Syntax.plain
 
     private var text: NSString { textStorage!.mutableString }
@@ -276,7 +281,56 @@ final class EditorTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         drawLineBackground(in: rect)
+        drawGuides(in: rect)
         drawHighlights(in: rect)
+    }
+
+    /// The long line marker and indent guides, for the visible lines only.
+    private func drawGuides(in rect: NSRect) {
+        guard indentGuides || longLineMode != "off", let manager = textLayoutManager,
+              let viewport = manager.textViewportLayoutController.viewportRange else { return }
+        let origin = textContainerOrigin
+        let left = origin.x + (textContainer?.lineFragmentPadding ?? 0)
+        let limit = (left + CGFloat(longLineColumn) * columnWidth).rounded()
+        if longLineMode == "line" {
+            Theme.longLine.setFill()
+            NSRect(x: limit, y: rect.minY, width: 1, height: rect.height).fill()
+        }
+        guard indentGuides || longLineMode == "background" else { return }
+        let unit = max(1, indentWidth > 0 ? indentWidth : tabWidth)
+        var lastIndent = 0
+        manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            let frame = fragment.layoutFragmentFrame.offsetBy(dx: origin.x, dy: origin.y)
+            if frame.minY > rect.maxY { return false }
+            if longLineMode == "background" {
+                Theme.longLine.setFill()
+                for line in fragment.textLineFragments {
+                    let right = frame.minX + line.typographicBounds.maxX
+                    if right > limit {
+                        NSRect(x: limit, y: frame.minY + line.typographicBounds.minY, width: right - limit, height: line.typographicBounds.height)
+                            .intersection(rect).fill()
+                    }
+                }
+            }
+            if indentGuides, frame.maxY >= rect.minY, let paragraph = fragment.textElement as? NSTextParagraph {
+                // Blank lines carry on the guides of the line above, so blocks don't break up.
+                let string = paragraph.attributedString.string
+                var width = 0, blank = true
+                for u in string.utf16.prefix(400) {
+                    if u == 32 { width += 1 } else if u == 9 { width += tabWidth - width % tabWidth }
+                    else { blank = u == 10 || u == 13; break }
+                }
+                let indent = blank ? lastIndent : width
+                if !blank { lastIndent = width }
+                Theme.indentGuide.setFill()
+                var level = 0
+                while level < indent {
+                    NSRect(x: (left + CGFloat(level) * columnWidth).rounded(), y: frame.minY, width: 1, height: frame.height).intersection(rect).fill()
+                    level += unit
+                }
+            }
+            return true
+        }
     }
 
     // MARK: Find matches and brackets
@@ -381,8 +435,12 @@ final class EditorTextView: NSTextView {
     }
 }
 
-/// Draws marks for spaces, tabs and line endings over the normal text.
-final class InvisiblesFragment: NSTextLayoutFragment {
+/// Draws marks for spaces, tabs, line endings and wrapped lines over the normal text.
+final class MarksFragment: NSTextLayoutFragment {
+    /// Shared by every window, as the settings are.
+    static var spaces = false, lineEndings = false, wraps = false
+    static var anything: Bool { spaces || lineEndings || wraps }
+
     override var renderingSurfaceBounds: CGRect { super.renderingSurfaceBounds.insetBy(dx: -24, dy: 0) }
 
     override func draw(at point: CGPoint, in context: CGContext) {
@@ -391,27 +449,35 @@ final class InvisiblesFragment: NSTextLayoutFragment {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         let clip = context.boundingBoxOfClipPath
+        let lines = textLineFragments
 
-        for line in textLineFragments {
+        for (n, line) in lines.enumerated() {
             let string = line.attributedString.string as NSString
             let range = line.characterRange
             guard range.length > 0, let font = line.attributedString.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont else { continue }
             let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Theme.invisible]
             let top = point.y + line.typographicBounds.minY + line.glyphOrigin.y - font.ascender
+            func x(_ i: Int) -> CGFloat { point.x + line.typographicBounds.minX + line.locationForCharacter(at: i).x }
             for i in range.location..<NSMaxRange(range) {
                 let mark: String
                 switch string.character(at: i) {
-                case 32: mark = "·"
-                case 9: mark = "→"
-                case 10: mark = "¬"
-                case 13: mark = i + 1 < string.length && string.character(at: i + 1) == 10 ? "↵" : "←"
-                case 0xA0: mark = "⍽"
+                case 32 where Self.spaces: mark = "·"
+                case 9 where Self.spaces: mark = "→"
+                case 0xA0 where Self.spaces: mark = "⍽"
+                case 10 where Self.lineEndings: mark = "¬"
+                case 13 where Self.lineEndings: mark = i + 1 < string.length && string.character(at: i + 1) == 10 ? "↵" : "←"
                 default: continue
                 }
                 if mark == "¬", i > 0, string.character(at: i - 1) == 13 { continue }
-                let x = point.x + line.typographicBounds.minX + line.locationForCharacter(at: i).x
-                if x > clip.maxX { break }
-                if x >= clip.minX - 20 { (mark as NSString).draw(at: CGPoint(x: x, y: top), withAttributes: attributes) }
+                let at = x(i)
+                if at > clip.maxX { break }
+                if at >= clip.minX - 20 { (mark as NSString).draw(at: CGPoint(x: at, y: top), withAttributes: attributes) }
+            }
+            // A line that continues on the next row gets a return arrow at its end.
+            let last = string.character(at: NSMaxRange(range) - 1)
+            if Self.wraps, n < lines.count - 1, last != 10, last != 13 {
+                let at = point.x + line.typographicBounds.maxX + 2
+                ("↩" as NSString).draw(at: CGPoint(x: at, y: top), withAttributes: attributes)
             }
         }
     }

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import PithCore
 @testable import PithUI
 
@@ -400,6 +401,78 @@ do {
     after.finish()
 }
 
+// MARK: Colours, guides and titles
+
+do {
+    func contrast(_ a: NSColor, _ b: NSColor) -> Double {
+        func luminance(_ c: NSColor) -> Double {
+            let c = c.usingColorSpace(.sRGB)!
+            func channel(_ v: CGFloat) -> Double { let v = Double(v); return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * channel(c.redComponent) + 0.7152 * channel(c.greenComponent) + 0.0722 * channel(c.blueComponent)
+        }
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+    for color in ThemeColor.allCases where color.isForeground {
+        for dark in [false, true] {
+            let fg = Theme.nsColor(color.defaults.0), bg = Theme.nsColor(ThemeColor.background.defaults.0)
+            let pair = dark ? (Theme.nsColor(color.defaults.1), Theme.nsColor(ThemeColor.background.defaults.1)) : (fg, bg)
+            let ratio = contrast(pair.0, pair.1)
+            check(ratio >= 4.5, "\(color.label) in \(dark ? "dark" : "light") has contrast \(String(format: "%.2f", ratio)), under 4.5")
+            // The current line number has its own colour, so line numbers never sit on the highlight.
+            guard color != .gutterText else { continue }
+            let onLine = contrast(pair.0, Theme.nsColor(dark ? ThemeColor.currentLine.defaults.1 : ThemeColor.currentLine.defaults.0))
+            check(onLine >= 4.5, "\(color.label) on the current line in \(dark ? "dark" : "light"): \(String(format: "%.2f", onLine))")
+        }
+    }
+
+    Theme.set(.keyword, dark: true, to: 0x123456)
+    expect(Theme.value(.keyword, dark: true), 0x123456, "palette change sticks")
+    expect(Theme.value(.keyword, dark: false), ThemeColor.keyword.defaults.light, "the other appearance is untouched")
+    let exported = try Theme.export()
+    Theme.reset()
+    expect(Theme.value(.keyword, dark: true), ThemeColor.keyword.defaults.dark, "reset")
+    check(!Theme.isCustomised, "nothing stored after a reset")
+    try Theme.import(exported)
+    expect(Theme.value(.keyword, dark: true), 0x123456, "import brings it back")
+    check((try? Theme.import(Data("nonsense".utf8))) == nil, "bad files are refused")
+    Theme.reset()
+
+    let document = try open("short\n        " + String(repeating: "wrapped words ", count: 60) + "\n", name: "indent.txt")
+    pump(0.2)
+    var rows = [CGFloat]()
+    document.view.textLayoutManager!.enumerateTextLayoutFragments(from: document.view.textLayoutManager!.documentRange.location, options: [.ensuresLayout]) { fragment in
+        if fragment.textLineFragments.count > 1 { rows = fragment.textLineFragments.map { $0.typographicBounds.minX } }
+        return rows.isEmpty
+    }
+    check(rows.count > 1, "the long line wraps")
+    if rows.count > 1 { check(abs(rows[1] - 8 * document.view.columnWidth) < 1, "wrapped rows start under the text (\(rows[1]) against \(8 * document.view.columnWidth))") }
+    UserDefaults.standard.set("none", forKey: EditorSettings.Key.wrapIndent)
+    pump(0.3)
+    rows = []
+    document.view.textLayoutManager!.enumerateTextLayoutFragments(from: document.view.textLayoutManager!.documentRange.location, options: [.ensuresLayout]) { fragment in
+        if fragment.textLineFragments.count > 1 { rows = fragment.textLineFragments.map { $0.typographicBounds.minX } }
+        return rows.isEmpty
+    }
+    if rows.count > 1 { check(rows[1] < 1, "with no wrap indent, rows start at the edge (\(rows[1]))") }
+    UserDefaults.standard.set("same", forKey: EditorSettings.Key.wrapIndent)
+
+    UserDefaults.standard.set("path", forKey: EditorSettings.Key.titleStyle)
+    pump(0.1)
+    check(document.window.title.hasSuffix("/indent.txt"), "title shows the path: \(document.window.title)")
+    UserDefaults.standard.set("name", forKey: EditorSettings.Key.titleStyle)
+    pump(0.1)
+    expect(document.window.title, "indent.txt", "title back to the name")
+
+    UserDefaults.standard.set(true, forKey: EditorSettings.Key.alwaysOnTop)
+    pump(0.1)
+    expect(document.window.level, .floating, "keep on top")
+    UserDefaults.standard.set(false, forKey: EditorSettings.Key.alwaysOnTop)
+    pump(0.1)
+    expect(document.window.level, .normal, "and off again")
+    document.finish()
+}
+
 // MARK: Wrapping, tabs and accessibility
 
 do {
@@ -606,6 +679,15 @@ if let i = arguments.firstIndex(of: "--snapshots"), i + 1 < arguments.count {
         code.editor!.hideFind(nil)
         code.select(code.storage.string.utf16.count - 4)
         snapshot(code.window, "brackets-\(name)", in: out)
+        for key in [EditorSettings.Key.indentGuides, EditorSettings.Key.lineEndingMarks, EditorSettings.Key.wrapMarks] { UserDefaults.standard.set(true, forKey: key) }
+        UserDefaults.standard.set(false, forKey: EditorSettings.Key.invisibles)
+        UserDefaults.standard.set("background", forKey: EditorSettings.Key.longLineMode)
+        UserDefaults.standard.set(40, forKey: EditorSettings.Key.longLineColumn)
+        code.window.setContentSize(NSSize(width: 560, height: 420))
+        pump(0.3)
+        snapshot(code.window, "guides-\(name)", in: out)
+        for key in [EditorSettings.Key.indentGuides, EditorSettings.Key.lineEndingMarks, EditorSettings.Key.wrapMarks] { UserDefaults.standard.set(false, forKey: key) }
+        UserDefaults.standard.set("off", forKey: EditorSettings.Key.longLineMode)
         code.finish()
         UserDefaults.standard.set(false, forKey: EditorSettings.Key.invisibles)
     }
@@ -623,6 +705,12 @@ if let i = arguments.firstIndex(of: "--snapshots"), i + 1 < arguments.count {
     delegate.showSettings(nil)
     if let window = app.windows.first(where: { $0.title == "Settings" }) { snapshot(window, "settings", in: out); window.close() }
     else { check(false, "settings window opens") }
+    for (tab, name) in [(1, "editing"), (2, "view"), (3, "colours")] {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(tab: tab)))
+        window.orderFrontRegardless()
+        snapshot(window, "settings-\(name)", in: out)
+        window.close()
+    }
     UserDefaults.standard.set("system", forKey: EditorSettings.Key.appearance)
 }
 

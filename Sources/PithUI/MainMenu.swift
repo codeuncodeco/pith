@@ -65,6 +65,11 @@ enum MainMenu {
             return result
         }
         let line = NSMenuItem.separator
+        func choice(_ title: String, _ key: String, _ value: String) -> NSMenuItem {
+            let result = item(title, #selector(AppDelegate.chooseSetting), target: delegate)
+            result.representedObject = [key, value]
+            return result
+        }
 
         let services = submenu("Services", [])
         NSApp.servicesMenu = services.submenu
@@ -184,7 +189,17 @@ enum MainMenu {
             toggle("Wrap Lines", EditorSettings.Key.wrapLines, "l", [.command, .option]),
             toggle("Line Numbers", EditorSettings.Key.lineNumbers),
             toggle("Highlight Current Line", EditorSettings.Key.currentLine),
-            toggle("Show Invisibles", EditorSettings.Key.invisibles, "i", [.command, .shift]),
+            toggle("Show Spaces and Tabs", EditorSettings.Key.invisibles, "i", [.command, .shift]),
+            toggle("Show Line Endings", EditorSettings.Key.lineEndingMarks),
+            toggle("Show Wrap Marks", EditorSettings.Key.wrapMarks),
+            toggle("Show Indent Guides", EditorSettings.Key.indentGuides),
+            submenu("Long Line Marker", [
+                choice("Off", EditorSettings.Key.longLineMode, "off"),
+                choice("Line", EditorSettings.Key.longLineMode, "line"),
+                choice("Background", EditorSettings.Key.longLineMode, "background"),
+                line(),
+                item("Column…", #selector(AppDelegate.chooseLongLineColumn), target: delegate),
+            ]),
             toggle("Status Bar", EditorSettings.Key.statusBar, "/", [.command, .option]),
             line(),
             item("Zoom In", #selector(EditorViewController.zoomIn), "+"),
@@ -198,6 +213,9 @@ enum MainMenu {
         NSApp.windowsMenu = add("Window", [
             item("Minimize", #selector(NSWindow.performMiniaturize), "m"),
             item("Zoom", #selector(NSWindow.performZoom)),
+            line(),
+            toggle("Keep on Top", EditorSettings.Key.alwaysOnTop),
+            toggle("See Through", EditorSettings.Key.translucent),
             line(),
             item("Bring All to Front", #selector(NSApplication.arrangeInFront)),
         ])

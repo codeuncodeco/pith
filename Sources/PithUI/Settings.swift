@@ -14,6 +14,10 @@ struct EditorSettings: Equatable {
         static let appearance = "appearance"
         static let indentWidth = "indentWidth", autoIndent = "autoIndent", tabIndents = "tabIndents"
         static let backspaceUnindents = "backspaceUnindents", autoCloseTags = "autoCloseTags"
+        static let lineEndingMarks = "showLineEndings", wrapMarks = "showWrapMarks", indentGuides = "showIndentGuides"
+        static let longLineMode = "longLineMode", longLineColumn = "longLineColumn"
+        static let wrapIndent = "wrapIndent", wrapByCharacter = "wrapByCharacter"
+        static let alwaysOnTop = "alwaysOnTop", translucent = "translucentWindows", titleStyle = "titleStyle"
     }
 
     var fontName: String          // empty means the system monospaced font
@@ -22,6 +26,12 @@ struct EditorSettings: Equatable {
     var insertSpaces, wrapLines, lineNumbers, currentLine, invisibles, statusBar: Bool
     var indentWidth: Int          // 0 means the tab width
     var autoIndent, tabIndents, backspaceUnindents, autoCloseTags: Bool
+    var lineEndingMarks, wrapMarks, indentGuides: Bool
+    var longLineMode: String      // off, line or background
+    var longLineColumn: Int
+    var wrapIndent: String        // none, same or deeper
+    var wrapByCharacter, alwaysOnTop, translucent: Bool
+    var titleStyle: String        // name, folder or path
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -29,6 +39,9 @@ struct EditorSettings: Equatable {
             Key.lineNumbers: true, Key.currentLine: true, Key.invisibles: false, Key.statusBar: true,
             Key.appearance: "system", Key.indentWidth: 0, Key.autoIndent: true, Key.tabIndents: true,
             Key.backspaceUnindents: false, Key.autoCloseTags: true,
+            Key.lineEndingMarks: false, Key.wrapMarks: false, Key.indentGuides: false, Key.longLineMode: "off",
+            Key.longLineColumn: 80, Key.wrapIndent: "same", Key.wrapByCharacter: false, Key.alwaysOnTop: false,
+            Key.translucent: false, Key.titleStyle: "name",
         ])
     }
 
@@ -43,7 +56,13 @@ struct EditorSettings: Equatable {
             invisibles: d.bool(forKey: Key.invisibles), statusBar: d.bool(forKey: Key.statusBar),
             indentWidth: min(16, max(0, d.integer(forKey: Key.indentWidth))),
             autoIndent: d.bool(forKey: Key.autoIndent), tabIndents: d.bool(forKey: Key.tabIndents),
-            backspaceUnindents: d.bool(forKey: Key.backspaceUnindents), autoCloseTags: d.bool(forKey: Key.autoCloseTags))
+            backspaceUnindents: d.bool(forKey: Key.backspaceUnindents), autoCloseTags: d.bool(forKey: Key.autoCloseTags),
+            lineEndingMarks: d.bool(forKey: Key.lineEndingMarks), wrapMarks: d.bool(forKey: Key.wrapMarks),
+            indentGuides: d.bool(forKey: Key.indentGuides), longLineMode: d.string(forKey: Key.longLineMode) ?? "off",
+            longLineColumn: min(1000, max(1, d.integer(forKey: Key.longLineColumn))),
+            wrapIndent: d.string(forKey: Key.wrapIndent) ?? "same", wrapByCharacter: d.bool(forKey: Key.wrapByCharacter),
+            alwaysOnTop: d.bool(forKey: Key.alwaysOnTop), translucent: d.bool(forKey: Key.translucent),
+            titleStyle: d.string(forKey: Key.titleStyle) ?? "name")
     }
 
     /// Base text attributes. `zoom` is in points, per window.
@@ -54,6 +73,7 @@ struct EditorSettings: Equatable {
         style.tabStops = []
         style.defaultTabInterval = (" " as NSString).size(withAttributes: [.font: font]).width * Double(tabWidth)
         style.lineHeightMultiple = 1.15
+        style.lineBreakMode = wrapByCharacter ? .byCharWrapping : .byWordWrapping
         return [.font: font, .foregroundColor: Theme.text, .paragraphStyle: style.copy()]
     }
 
@@ -67,16 +87,41 @@ struct EditorSettings: Equatable {
 }
 
 struct SettingsView: View {
+    @State var tab = 0
+
+    var body: some View {
+        TabView(selection: $tab) {
+            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag(0)
+            EditingSettings().tabItem { Label("Editing", systemImage: "pencil") }.tag(1)
+            ViewSettings().tabItem { Label("View", systemImage: "eye") }.tag(2)
+            ColourSettings().tabItem { Label("Colours", systemImage: "paintpalette") }.tag(3)
+        }
+        .frame(width: 500)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct Number: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var zero: String? = nil
+
+    var body: some View {
+        LabeledContent(title) {
+            Text(value == 0 && zero != nil ? zero! : "\(value)").monospacedDigit()
+            Stepper(title, value: $value, in: range).labelsHidden()
+        }
+    }
+}
+
+private struct GeneralSettings: View {
+    @AppStorage(EditorSettings.Key.appearance) private var appearance = "system"
     @AppStorage(EditorSettings.Key.fontName) private var fontName = ""
     @AppStorage(EditorSettings.Key.fontSize) private var fontSize = 13.0
-    @AppStorage(EditorSettings.Key.tabWidth) private var tabWidth = 4
-    @AppStorage(EditorSettings.Key.insertSpaces) private var insertSpaces = true
-    @AppStorage(EditorSettings.Key.wrapLines) private var wrapLines = true
-    @AppStorage(EditorSettings.Key.lineNumbers) private var lineNumbers = true
-    @AppStorage(EditorSettings.Key.currentLine) private var currentLine = true
-    @AppStorage(EditorSettings.Key.invisibles) private var invisibles = false
-    @AppStorage(EditorSettings.Key.statusBar) private var statusBar = true
-    @AppStorage(EditorSettings.Key.appearance) private var appearance = "system"
+    @AppStorage(EditorSettings.Key.titleStyle) private var titleStyle = "name"
+    @AppStorage(EditorSettings.Key.alwaysOnTop) private var alwaysOnTop = false
+    @AppStorage(EditorSettings.Key.translucent) private var translucent = false
 
     private static let families = NSFontManager.shared.availableFontFamilies.filter {
         NSFont(name: $0, size: 12)?.isFixedPitch == true && !$0.hasPrefix(".")
@@ -100,23 +145,168 @@ struct SettingsView: View {
                     Stepper("Size", value: $fontSize, in: 8...96).labelsHidden()
                 }
             }
-            Section {
-                LabeledContent("Tab width") {
-                    Text("\(tabWidth)").monospacedDigit()
-                    Stepper("Tab width", value: $tabWidth, in: 1...16).labelsHidden()
+            Section("Windows") {
+                Picker("Title shows", selection: $titleStyle) {
+                    Text("File name").tag("name")
+                    Text("File name and folder").tag("folder")
+                    Text("Full path").tag("path")
                 }
-                Toggle("Insert spaces instead of tabs", isOn: $insertSpaces)
+                Toggle("Keep windows on top of other apps", isOn: $alwaysOnTop)
+                Toggle("Make windows slightly see-through", isOn: $translucent)
             }
-            Section {
-                Toggle("Wrap lines", isOn: $wrapLines)
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct EditingSettings: View {
+    @AppStorage(EditorSettings.Key.tabWidth) private var tabWidth = 4
+    @AppStorage(EditorSettings.Key.indentWidth) private var indentWidth = 0
+    @AppStorage(EditorSettings.Key.insertSpaces) private var insertSpaces = true
+    @AppStorage(EditorSettings.Key.autoIndent) private var autoIndent = true
+    @AppStorage(EditorSettings.Key.tabIndents) private var tabIndents = true
+    @AppStorage(EditorSettings.Key.backspaceUnindents) private var backspaceUnindents = false
+    @AppStorage(EditorSettings.Key.autoCloseTags) private var autoCloseTags = true
+
+    var body: some View {
+        Form {
+            Section("Tabs and indentation") {
+                Number(title: "Tab width", value: $tabWidth, range: 1...16)
+                Number(title: "Indent size", value: $indentWidth, range: 0...16, zero: "Same as tab width")
+                Toggle("Insert spaces instead of tabs", isOn: $insertSpaces)
+                Toggle("Keep the indentation of the line above", isOn: $autoIndent)
+                Toggle("Tab in the indentation indents the line", isOn: $tabIndents)
+                Toggle("Backspace in the indentation removes a level", isOn: $backspaceUnindents)
+            }
+            Section("HTML and XML") {
+                Toggle("Add the closing tag when typing >", isOn: $autoCloseTags)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ViewSettings: View {
+    @AppStorage(EditorSettings.Key.wrapLines) private var wrapLines = true
+    @AppStorage(EditorSettings.Key.wrapByCharacter) private var wrapByCharacter = false
+    @AppStorage(EditorSettings.Key.wrapIndent) private var wrapIndent = "same"
+    @AppStorage(EditorSettings.Key.wrapMarks) private var wrapMarks = false
+    @AppStorage(EditorSettings.Key.lineNumbers) private var lineNumbers = true
+    @AppStorage(EditorSettings.Key.currentLine) private var currentLine = true
+    @AppStorage(EditorSettings.Key.invisibles) private var invisibles = false
+    @AppStorage(EditorSettings.Key.lineEndingMarks) private var lineEndingMarks = false
+    @AppStorage(EditorSettings.Key.indentGuides) private var indentGuides = false
+    @AppStorage(EditorSettings.Key.longLineMode) private var longLineMode = "off"
+    @AppStorage(EditorSettings.Key.longLineColumn) private var longLineColumn = 80
+    @AppStorage(EditorSettings.Key.statusBar) private var statusBar = true
+
+    var body: some View {
+        Form {
+            Section("Wrapping") {
+                Toggle("Wrap long lines", isOn: $wrapLines)
+                Group {
+                    Picker("Break lines", selection: $wrapByCharacter) {
+                        Text("Between words").tag(false)
+                        Text("Anywhere").tag(true)
+                    }
+                    Picker("Wrapped rows start", selection: $wrapIndent) {
+                        Text("At the left edge").tag("none")
+                        Text("Under the line's text").tag("same")
+                        Text("One level further in").tag("deeper")
+                    }
+                    Toggle("Mark where lines wrap", isOn: $wrapMarks)
+                }
+                .disabled(!wrapLines)
+            }
+            Section("Marks") {
                 Toggle("Line numbers", isOn: $lineNumbers)
-                Toggle("Highlight current line", isOn: $currentLine)
-                Toggle("Show invisibles", isOn: $invisibles)
+                Toggle("Highlight the current line", isOn: $currentLine)
+                Toggle("Spaces and tabs", isOn: $invisibles)
+                Toggle("Line endings", isOn: $lineEndingMarks)
+                Toggle("Indent guides", isOn: $indentGuides)
+                Picker("Long line marker", selection: $longLineMode) {
+                    Text("Off").tag("off")
+                    Text("Line").tag("line")
+                    Text("Background").tag("background")
+                }
+                Number(title: "Marker column", value: $longLineColumn, range: 1...1000)
+                    .disabled(longLineMode == "off")
                 Toggle("Status bar", isOn: $statusBar)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 400)
-        .fixedSize()
+    }
+}
+
+/// Follows palette changes made anywhere, so the pickers show them.
+private final class PaletteModel: ObservableObject {
+    @Published var revision = 0
+    private var observer: NSObjectProtocol?
+    init() {
+        observer = NotificationCenter.default.addObserver(forName: Theme.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.revision += 1
+        }
+    }
+    deinit { observer.map(NotificationCenter.default.removeObserver) }
+}
+
+private struct ColourSettings: View {
+    @StateObject private var palette = PaletteModel()
+    @State private var problem: String?
+
+    private func binding(_ color: ThemeColor, dark: Bool) -> Binding<Color> {
+        Binding(
+            get: { _ = palette.revision; return Color(nsColor: Theme.nsColor(Theme.value(color, dark: dark))) },
+            set: { Theme.set(color, dark: dark, to: Theme.hex(NSColor($0))) })
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                    GridRow {
+                        Text("")
+                        Text("Light").foregroundStyle(.secondary)
+                        Text("Dark").foregroundStyle(.secondary)
+                    }
+                    ForEach(ThemeColor.allCases, id: \.self) { color in
+                        GridRow {
+                            Text(color.label)
+                            ColorPicker("\(color.label), light", selection: binding(color, dark: false), supportsOpacity: false).labelsHidden()
+                            ColorPicker("\(color.label), dark", selection: binding(color, dark: true), supportsOpacity: false).labelsHidden()
+                        }
+                    }
+                }
+            }
+            Section {
+                HStack {
+                    Button("Restore Defaults") { Theme.reset() }
+                        .disabled(!Theme.isCustomised && palette.revision >= 0)
+                    Spacer()
+                    Button("Import…", action: importPalette)
+                    Button("Export…", action: exportPalette)
+                }
+                if let problem { Text(problem).foregroundStyle(.red).font(.callout) }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: 560)
+    }
+
+    private func importPalette() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try Theme.import(Data(contentsOf: url)); problem = nil }
+        catch { problem = "That file isn't a Pith colour palette." }
+    }
+
+    private func exportPalette() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Pith Colours.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try Theme.export().write(to: url); problem = nil }
+        catch { problem = error.localizedDescription }
     }
 }
