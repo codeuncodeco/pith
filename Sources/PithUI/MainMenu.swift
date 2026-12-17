@@ -10,8 +10,14 @@ enum FormatMenu {
         return item
     }
 
+    /// Plain Text first, then the languages by name, then the per-extension choice.
     static func syntaxItems() -> [NSMenuItem] {
-        Syntax.allCases.map { item($0.label, #selector(Document.chooseSyntax), $0.rawValue) }
+        let languages = Syntax.allCases.filter { $0 != .plain }.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+        let always = NSMenuItem(title: "Always Use for Files Like This", action: #selector(Document.rememberSyntaxForExtension), keyEquivalent: "")
+        always.toolTip = "Use this syntax whenever a file with this extension is opened"
+        return [item(Syntax.plain.label, #selector(Document.chooseSyntax), Syntax.plain.rawValue), .separator()]
+            + languages.map { item($0.label, #selector(Document.chooseSyntax), $0.rawValue) }
+            + [.separator(), always]
     }
 
     static func lineEndingItems() -> [NSMenuItem] {

@@ -74,7 +74,9 @@ func naiveStarts(_ text: NSString) -> [Int] {
 }
 func starts(_ index: LineIndex) -> [Int] { (0..<index.count).map(index.start) }
 
-let pieces = ["a", "\n", "\r", "\r\n", "word", "/*", "*/", "\"", "`", "'''", "{", "}", ";", "<script>", "</script>", "<", ">", "<!--", "-->", "\\", " ", "x: y", "/"]
+let pieces = ["a", "\n", "\r", "\r\n", "word", "/*", "*/", "\"", "`", "'''", "{", "}", ";", "<script>", "</script>", "<", ">",
+              "<!--", "-->", "\\", " ", "x: y", "/", "#", "$", "@", "'", "\"\"\"", "--[[", "]]", "[[", "<?php ", "?>", "<#", "#>",
+              "=begin", "=end", "=pod", "=cut", "```", "~~~", "  ", "- ", "key: |", "%", "@\"", "#[", "--", "rem ", ":", "1", "!", "*", "_", "[", "](", ")"]
 func randomText(_ n: Int) -> String { (0..<n).map { _ in pieces.randomElement(using: &random)! }.joined() }
 
 let long = String(repeating: "0123456789abcde\r\n", count: 20_000) as NSString     // crosses chunk boundaries
@@ -159,12 +161,49 @@ expect(.html, "<script>let x = '<b>'</script><p>", ["tag:<script", "tag:>", "key
 expect(.html, "<style>\np { top: 0 }\n</style>", ["tag:<style", "tag:>", "tag:p", "property:top", "number:0", "tag:</style", "tag:>"])
 expect(.xml, "<?xml version='1.0'?>\n<!-- x\n--><a/>", ["preprocessor:<?xml version='1.0'?>", "comment:<!--", "comment: x\n", "comment:-->", "tag:<a", "tag:/>"])
 expect(.config, "; note\n[main]\nname = \"x\" # y\r\n", ["comment:; note", "tag:[main]", "property:name", "string:\"x\"", "comment:# y"])
+expect(.typescript, "let n: number = 1 as const", ["keyword:let", "type:number", "number:1", "keyword:as", "keyword:const"])
+expect(.java, "@Override\npublic String s = \"\"\"\nhi\n\"\"\";", ["attribute:@Override", "keyword:public", "type:String", "string:\"\"\"", "string:\n", "string:hi\n", "string:\"\"\""])
+expect(.csharp, "#region A\nvar p = @\"C:\\x\n\"\"y\";", ["preprocessor:#region", "keyword:var", "string:@\"", "string:C:\\x\n", "string:\"\"y\""])
+expect(.kotlin, "val s: String = \"a\" // c", ["keyword:val", "type:String", "string:\"a\"", "comment:// c"])
+expect(.swift, "@MainActor func f() async -> Int { nil }", ["attribute:@MainActor", "keyword:func", "keyword:async", "type:Int", "keyword:nil"])
+expect(.go, "x := `a\\\nb` + len(y)", ["string:`", "string:a\\\n", "string:b`", "type:len"])
+expect(.rust, "#[derive(Debug)]\nfn f<'a>(c: char) -> &'a str { println!(\"{}\", 'x') }",
+       ["attribute:#[derive(Debug)]", "keyword:fn", "attribute:'a", "type:char", "attribute:'a", "type:str", "preprocessor:println!", "string:\"{}\"", "string:'x'"])
+expect(.dart, "final s = '''a\nb''';", ["keyword:final", "string:'''", "string:a\n", "string:b'''"])
+expect(.php, "<p><?php echo $name; # hi ?></p>", ["tag:<p", "tag:>", "preprocessor:<?php", "keyword:echo", "property:$name", "comment:# hi ", "preprocessor:?>", "tag:</p", "tag:>"])
+expect(.php, "<?php\nIF ($a) { // x\n}", ["preprocessor:<?php", "keyword:IF", "property:$a", "comment:// x"])
+expect(.shell, "if [ \"$x\" ]; then echo ${y}#z # c\nfi", ["keyword:if", "string:\"$x\"", "keyword:then", "type:echo", "property:${y}", "comment:# c", "keyword:fi"])
+expect(.shell, "a='one\ntwo' $1", ["string:'one", "string:two'", "property:$1"])
+expect(.ruby, "=begin\nnote\n=end\ndef f(:sym, @x) end", ["comment:=begin", "comment:note", "comment:=end", "keyword:def", "attribute::sym", "property:@x", "keyword:end"])
+expect(.perl, "my $x = 'a'; # c", ["keyword:my", "property:$x", "string:'a'", "comment:# c"])
+expect(.lua, "local s = [[a\nb]] --[[ c\nd ]] -- e", ["keyword:local", "string:[[", "string:a", "string:b]]", "comment:--[[", "comment: c", "comment:d ]]", "comment:-- e"])
+expect(.sql, "SELECT name FROM t WHERE x = 'it''s' -- c", ["keyword:SELECT", "keyword:FROM", "keyword:WHERE", "string:'it''s'", "comment:-- c"])
+expect(.sql, "select count(*) from \"T\" /* a\nb */", ["keyword:select", "type:count", "keyword:from", "property:\"T\"", "comment:/*", "comment: a", "comment:b */"])
+expect(.powershell, "<# a\n#> $x = \"a`\"b\" # c", ["comment:<#", "comment: a", "comment:#>", "property:$x", "string:\"a`\"b\"", "comment:# c"])
+expect(.batch, "@echo off\nrem note\n:loop\nset X=%PATH%;%%i", ["keyword:echo", "keyword:off", "comment:rem note", "tag::loop", "keyword:set", "property:%PATH%", "property:%%i"])
+expect(.makefile, "CC := cc\nall: main.o\n\t$(CC) -o $@ $^ # c", ["tag:all", "property:$(CC)", "property:$@", "property:$^", "comment:# c"])
+expect(.dockerfile, "FROM swift AS build\nRUN echo $HOME # not a comment\n# a comment", ["keyword:FROM", "keyword:AS", "keyword:RUN", "property:$HOME", "comment:# a comment"])
+expect(.terraform, "resource \"a\" \"b\" {\n  count = 2 # c\n}", ["keyword:resource", "string:\"a\"", "string:\"b\"", "property:count", "number:2", "comment:# c"])
+expect(.apache, "<Directory /var>\n  Options -Indexes\n</Directory>", ["tag:<Directory /var>", "keyword:Options", "tag:</Directory>"])
+expect(.scss, "$x: 1px; // c\na { b: url(http://x) }", ["property:$x", "number:1px", "comment:// c", "tag:a", "property:b"])
+expect(.markdown, "# Title\n- [x] **bold** and `code`\n```swift\nlet x\n```\n> quote\n[a](b)", ["keyword:# Title", "keyword:-", "keyword:[x]", "type:**bold**", "string:`code`", "preprocessor:```swift", "string:let x", "preprocessor:```", "comment:> quote", "tag:[a]", "string:(b)"])
+expect(.markdown, "snake_case_name and _em_ 2. x\n1. item", ["attribute:_em_", "keyword:1."])
+expect(.yaml, "# c\nkey: value # c\nlist:\n  - &a 12\n  - \"s\"\ntext: |\n  line\n\n  more\nnext: true", ["comment:# c", "property:key", "comment:# c", "property:list", "keyword:-", "attribute:&a", "number:12", "keyword:-", "string:\"s\"", "property:text", "keyword:|", "string:  line", "string:  more", "property:next", "keyword:true"])
+expect(.yaml, "- |\n  text\n- b", ["keyword:-", "keyword:|", "string:  text", "keyword:-"])
+expect(.diff, "diff --git a b\n@@ -1 +1 @@\n-old\n+new\n same", ["keyword:diff --git a b", "tag:@@ -1 +1 @@", "preprocessor:-old", "string:+new"])
 for syntax in Syntax.allCases { for _ in 0..<400 { _ = tokens(syntax, randomText(30)) } }
 
 check(Syntax.detect(fileName: "a.PY", firstLine: "") == .python, "extension, any case")
 check(Syntax.detect(fileName: ".gitconfig", firstLine: "") == .config, "dot file")
 check(Syntax.detect(fileName: "run", firstLine: "#!/usr/bin/env python3") == .python, "shebang")
 check(Syntax.detect(fileName: "notes", firstLine: "hello") == .plain, "plain text")
+check(Syntax.detect(fileName: "Dockerfile.dev", firstLine: "") == .dockerfile, "Dockerfile variants")
+check(Syntax.detect(fileName: "Gemfile", firstLine: "") == .ruby, "Gemfile")
+check(Syntax.detect(fileName: "run", firstLine: "#!/bin/sh\necho") == .shell, "sh shebang")
+check(Syntax.detect(fileName: "run", firstLine: "#!/usr/bin/env -S deno run") == .typescript, "deno shebang")
+check(Syntax.detect(fileName: "a.ts", firstLine: "") == .typescript, "TypeScript")
+check(Syntax.detect(fileName: "a.ts", firstLine: "", overrides: ["ts": .javascript]) == .javascript, "user's choice for an extension wins")
+check(Set(Syntax.allCases.flatMap(\.extensions)).count == Syntax.allCases.flatMap(\.extensions).count, "no extension claimed twice")
 
 // MARK: Text commands and search
 

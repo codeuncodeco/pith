@@ -1,10 +1,11 @@
-/// CSS, including nested rules. Properties are recognised by position, not from
-/// a list, so new ones never look like mistakes.
+/// CSS, including nested rules, and SCSS and Less with `//` comments.
+/// Properties are recognised by position, not from a list, so new ones never
+/// look like mistakes.
 enum CSSLexer {
     // Bit 0: inside a comment. Bit 1: inside a value. Bits 8 and up: brace depth.
     private static let comment: LineState = 1, value: LineState = 2
 
-    static func lex<S: TokenSink>(_ c: Units, _ range: Range<Int>, _ state: LineState, _ sink: inout S) -> LineState {
+    static func lex<S: TokenSink>(_ c: Units, _ range: Range<Int>, _ state: LineState, _ sink: inout S, lineComments: Bool = false) -> LineState {
         var i = range.lowerBound
         let end = range.upperBound
         var inComment = state & comment != 0
@@ -22,6 +23,14 @@ enum CSSLexer {
             }
             let u = c[i]
             if u.isBlank || u.isNewline { i += 1; continue }
+            // `//` but not the one in url(http://…).
+            if lineComments, u == ch("/"), c.at(i + 1, end) == ch("/"), i == range.lowerBound || (c[i - 1] != ch(":") && c[i - 1] != ch("(")) {
+                var stop = end
+                while stop > i, c[stop - 1].isNewline { stop -= 1 }
+                sink.token(i..<stop, .comment)
+                i = end
+                continue
+            }
             if u == ch("/"), c.at(i + 1, end) == ch("*") {
                 sink.token(i..<i + 2, .comment)
                 i += 2
@@ -29,7 +38,13 @@ enum CSSLexer {
                 continue
             }
             if !inValue, inDeclaration == nil, u != ch("{"), u != ch("}") {
-                inDeclaration = isDeclaration(c, i, end, depth)
+                // SCSS and Less variables are declarations even outside rules.
+                inDeclaration = (lineComments && (u == ch("$") || u == ch("@")) && variableDeclaration(c, i, end)) || isDeclaration(c, i, end, depth)
+            }
+            if lineComments, u == ch("$"), c.at(i + 1, end).isWord {
+                i = skipName(c, i + 1, end)
+                sink.token(start..<i, .property)
+                continue
             }
 
             switch u {
@@ -72,6 +87,12 @@ enum CSSLexer {
             }
         }
         return (inComment ? comment : 0) | (inValue ? value : 0) | depth << 8
+    }
+
+    /// `$name:` or `@name:`.
+    private static func variableDeclaration(_ c: Units, _ start: Int, _ end: Int) -> Bool {
+        let stop = skipName(c, start + 1, end)
+        return stop > start + 1 && c.at(c.skipBlanks(stop, end), end) == ch(":")
     }
 
     /// Looks ahead on the line: `a:hover {` is a selector, `color: red;` a declaration.

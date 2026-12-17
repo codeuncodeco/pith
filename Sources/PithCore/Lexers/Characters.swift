@@ -16,7 +16,7 @@ extension UnsafeBufferPointer where Element == UInt16 {
     /// Case-insensitive match of a lowercase ASCII string.
     func matches(_ lowercase: StaticString, at i: Int, _ end: Int) -> Bool {
         let n = lowercase.utf8CodeUnitCount
-        guard i + n <= end else { return false }
+        guard i >= 0, i + n <= end else { return false }
         for k in 0..<n {
             let u = self[i + k], want = UInt16(lowercase.utf8Start[k])
             if u != want && !(u.isLetter && (u | 32) == want) { return false }
@@ -70,18 +70,23 @@ extension UnsafeBufferPointer where Element == UInt16 {
 }
 
 /// A set of ASCII words that can be tested without creating strings.
+/// With `ignoreCase`, ASCII letters match in either case, as SQL and batch keywords do.
 struct WordSet {
     private let hashes: Set<UInt64>
+    private let ignoreCase: Bool
 
-    init(_ words: String) { hashes = Set(words.split(whereSeparator: \.isWhitespace).map { Self.hash($0.utf16) }) }
+    init(_ words: String, ignoreCase: Bool = false) {
+        self.ignoreCase = ignoreCase
+        hashes = Set(words.split(whereSeparator: \.isWhitespace).map { Self.hash($0.utf16, ignoreCase) })
+    }
 
-    private static func hash<C: Sequence>(_ units: C) -> UInt64 where C.Element == UInt16 {
+    private static func hash<C: Sequence>(_ units: C, _ ignoreCase: Bool) -> UInt64 where C.Element == UInt16 {
         var h: UInt64 = 0xcbf29ce484222325
-        for u in units { h = (h ^ UInt64(u)) &* 0x100000001b3 }
+        for u in units { h = (h ^ UInt64(ignoreCase && u.isLetter ? u | 32 : u)) &* 0x100000001b3 }
         return h
     }
 
     func contains(_ c: Units, _ range: Range<Int>) -> Bool {
-        range.count <= 24 && hashes.contains(Self.hash(c[range]))
+        range.count <= 24 && hashes.contains(Self.hash(c[range], ignoreCase))
     }
 }

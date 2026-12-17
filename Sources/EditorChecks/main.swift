@@ -367,6 +367,39 @@ do {
     document.finish()
 }
 
+// MARK: Languages
+
+do {
+    let rust = try open("fn main() {}\n", name: "main.rs")
+    expect(rust.syntax, .rust, "Rust detected")
+    rust.select(0)
+    rust.view.perform(.toggleComment)
+    expect(rust.storage.string, "// fn main() {}\n", "Rust comments")
+    rust.finish()
+    let sql = try open("select 1\n", name: "q.sql")
+    sql.view.perform(.toggleComment)
+    expect(sql.storage.string, "-- select 1\n", "SQL comments")
+    sql.finish()
+
+    let inc = try open("<?php echo 1;\n", name: "header.inc")
+    expect(inc.syntax, .php, "PHP found from the first line")
+    inc.finish()
+    let other = try open("plain words\n", name: "other.inc")
+    expect(other.syntax, .plain, "no override yet")
+    let item = NSMenuItem(title: "", action: #selector(Document.chooseSyntax), keyEquivalent: "")
+    item.representedObject = Syntax.php.rawValue
+    other.chooseSyntax(item)
+    other.rememberSyntaxForExtension(nil)
+    other.finish()
+    let again = try open("plain words\n", name: "again.inc")
+    expect(again.syntax, .php, "the chosen syntax sticks to the extension")
+    again.rememberSyntaxForExtension(nil)
+    again.finish()
+    let after = try open("plain words\n", name: "after.inc")
+    expect(after.syntax, .plain, "and can be untied")
+    after.finish()
+}
+
 // MARK: Wrapping, tabs and accessibility
 
 do {
@@ -575,6 +608,16 @@ if let i = arguments.firstIndex(of: "--snapshots"), i + 1 < arguments.count {
         snapshot(code.window, "brackets-\(name)", in: out)
         code.finish()
         UserDefaults.standard.set(false, forKey: EditorSettings.Key.invisibles)
+    }
+    let markdown = "# Pith\n\nA *small*, **quick** editor with `code` and [links](https://example.com).\n\n- [x] Lists\n- Quotes:\n\n> Plain text, kept plain.\n\n```swift\nlet x = 1\n```\n"
+    let rust = "#[derive(Debug)]\nstruct Point<'a> { name: &'a str, x: f64 }\n\nfn main() {\n    let p = Point { name: \"origin\", x: 0.0 };\n    println!(\"{:?} {}\", p, 'c'); // done\n}\n"
+    for name in ["light", "dark"] {
+        UserDefaults.standard.set(name, forKey: EditorSettings.Key.appearance)
+        for (file, text) in [("README.md", markdown), ("main.rs", rust)] {
+            let doc = try open(text, name: file)
+            snapshot(doc.window, "\((file as NSString).pathExtension)-\(name)", in: out)
+            doc.finish()
+        }
     }
     UserDefaults.standard.set("light", forKey: EditorSettings.Key.appearance)
     delegate.showSettings(nil)

@@ -53,7 +53,28 @@ public final class Document: NSDocument {
     }
 
     private func detectSyntax(_ text: String) {
-        syntax = Syntax.detect(fileName: fileURL?.lastPathComponent, firstLine: String(text.prefix(200)))
+        syntax = Syntax.detect(fileName: fileURL?.lastPathComponent, firstLine: String(text.prefix(200)), overrides: Self.syntaxOverrides)
+    }
+
+    static let syntaxOverridesKey = "syntaxByExtension"
+
+    /// Extensions the user has tied to a syntax, such as "inc" to PHP.
+    static var syntaxOverrides: [String: Syntax] {
+        let stored = UserDefaults.standard.dictionary(forKey: syntaxOverridesKey) as? [String: String] ?? [:]
+        return stored.compactMapValues(Syntax.init)
+    }
+
+    private var fileExtension: String? {
+        let ext = fileURL?.pathExtension.lowercased() ?? ""
+        return ext.isEmpty ? nil : ext
+    }
+
+    /// Ties this file's extension to the current syntax, or unties it if it already is.
+    @objc func rememberSyntaxForExtension(_ sender: Any?) {
+        guard let ext = fileExtension else { return }
+        var stored = UserDefaults.standard.dictionary(forKey: Self.syntaxOverridesKey) as? [String: String] ?? [:]
+        stored[ext] = stored[ext] == syntax.rawValue ? nil : syntax.rawValue
+        UserDefaults.standard.set(stored, forKey: Self.syntaxOverridesKey)
     }
 
     public override var fileURL: URL? {
@@ -222,6 +243,13 @@ public final class Document: NSDocument {
         case #selector(reopenWithEncoding): return fileURL != nil
         case #selector(convertLineEndings): menuItem.state = value == lineEnding.rawValue && !hasMixedLineEndings ? .on : .off
         case #selector(chooseSyntax): menuItem.state = value == syntax.rawValue ? .on : .off
+        case #selector(rememberSyntaxForExtension):
+            guard let ext = fileExtension else {
+                menuItem.title = "Always Use for Files Like This"
+                return false
+            }
+            menuItem.title = "Always Use \(syntax.label) for .\(ext) Files"
+            menuItem.state = Self.syntaxOverrides[ext] == syntax ? .on : .off
         default: return super.validateUserInterfaceItem(item)
         }
         return true

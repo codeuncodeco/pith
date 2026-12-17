@@ -1,8 +1,9 @@
-/// HTML, with embedded CSS and JavaScript, and XML.
+/// HTML, with embedded CSS and JavaScript, XML, and PHP.
 struct MarkupLexer {
     var isHTML: Bool
+    var php = false
 
-    private enum Mode: UInt32 { case text, comment, tag, doubleQuoted, singleQuoted, script, style, cdata, declaration }
+    private enum Mode: UInt32 { case text, comment, tag, doubleQuoted, singleQuoted, script, style, cdata, declaration, php }
 
     // Bits 0-3: mode. Bits 4-5: what follows the current tag (1 script, 2 style).
     // Bits 6 and up: state of the embedded language. CSS depth survives up to 2^18 levels.
@@ -25,6 +26,12 @@ struct MarkupLexer {
                     let stop = c.skipWord(name, end)
                     if stop > name, c.at(stop, end) == ch(";") { sink.token(i..<stop + 1, .escape); i = stop + 1 }
                     else { i += 1 }
+                } else if php, c.matches("<?", at: i, end), c.matches("<?php", at: i, end) || c.at(i + 2, end) == ch("=") || c.at(i + 2, end).isBlank || c.at(i + 2, end).isNewline || i + 2 == end {
+                    let length = c.matches("<?php", at: i, end) ? 5 : c.at(i + 2, end) == ch("=") ? 3 : 2
+                    sink.token(i..<i + length, .preprocessor)
+                    i += length
+                    mode = .php
+                    inner = 0
                 } else if c.matches("<!--", at: i, end) {
                     sink.token(i..<i + 4, .comment); i += 4; mode = .comment
                 } else if c.matches("<![cdata[", at: i, end) {
@@ -88,6 +95,17 @@ struct MarkupLexer {
                 while i < end, c[i] != quote { i += 1 }
                 if i < end { i += 1; mode = .tag }
                 sink.token(start..<i, .string)
+            case .php:
+                let close = find("?>", c, i, end)
+                let stop = close ?? end
+                inner = CLikeLexer.php.lex(c, i..<stop, inner, &sink)
+                i = stop
+                if let close {
+                    sink.token(close..<close + 2, .preprocessor)
+                    i = close + 2
+                    mode = .text
+                    inner = 0
+                }
             case .script, .style:
                 let close = find(mode == .script ? "</script" : "</style", c, i, end)
                 let stop = close ?? end
