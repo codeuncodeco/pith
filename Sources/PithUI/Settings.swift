@@ -12,18 +12,23 @@ struct EditorSettings: Equatable {
         static let insertSpaces = "insertSpaces", wrapLines = "wrapLines", lineNumbers = "lineNumbers"
         static let currentLine = "highlightCurrentLine", invisibles = "showInvisibles", statusBar = "showStatusBar"
         static let appearance = "appearance"
+        static let indentWidth = "indentWidth", autoIndent = "autoIndent", tabIndents = "tabIndents"
+        static let backspaceUnindents = "backspaceUnindents", autoCloseTags = "autoCloseTags"
     }
 
     var fontName: String          // empty means the system monospaced font
     var fontSize: Double
     var tabWidth: Int
     var insertSpaces, wrapLines, lineNumbers, currentLine, invisibles, statusBar: Bool
+    var indentWidth: Int          // 0 means the tab width
+    var autoIndent, tabIndents, backspaceUnindents, autoCloseTags: Bool
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             Key.fontName: "", Key.fontSize: 13.0, Key.tabWidth: 4, Key.insertSpaces: true, Key.wrapLines: true,
             Key.lineNumbers: true, Key.currentLine: true, Key.invisibles: false, Key.statusBar: true,
-            Key.appearance: "system",
+            Key.appearance: "system", Key.indentWidth: 0, Key.autoIndent: true, Key.tabIndents: true,
+            Key.backspaceUnindents: false, Key.autoCloseTags: true,
         ])
     }
 
@@ -35,7 +40,10 @@ struct EditorSettings: Equatable {
             tabWidth: min(16, max(1, d.integer(forKey: Key.tabWidth))),
             insertSpaces: d.bool(forKey: Key.insertSpaces), wrapLines: d.bool(forKey: Key.wrapLines),
             lineNumbers: d.bool(forKey: Key.lineNumbers), currentLine: d.bool(forKey: Key.currentLine),
-            invisibles: d.bool(forKey: Key.invisibles), statusBar: d.bool(forKey: Key.statusBar))
+            invisibles: d.bool(forKey: Key.invisibles), statusBar: d.bool(forKey: Key.statusBar),
+            indentWidth: min(16, max(0, d.integer(forKey: Key.indentWidth))),
+            autoIndent: d.bool(forKey: Key.autoIndent), tabIndents: d.bool(forKey: Key.tabIndents),
+            backspaceUnindents: d.bool(forKey: Key.backspaceUnindents), autoCloseTags: d.bool(forKey: Key.autoCloseTags))
     }
 
     /// Base text attributes. `zoom` is in points, per window.

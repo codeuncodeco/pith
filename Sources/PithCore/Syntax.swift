@@ -33,6 +33,27 @@ public typealias LineState = UInt32
 public enum Syntax: String, CaseIterable, Sendable {
     case plain, c, config, css, html, javascript, json, python, xml
 
+    /// Languages written in tags, where typing `>` can close a tag.
+    public var isMarkup: Bool { self == .html || self == .xml }
+
+    /// The token Toggle Comment adds, and whether it goes at the very start of
+    /// the line rather than before the shallowest indent.
+    public var lineComment: (token: String, atStart: Bool)? {
+        switch self {
+        case .c, .javascript: ("//", false)
+        case .python, .config: ("#", true)
+        case .plain, .css, .html, .json, .xml: nil
+        }
+    }
+
+    public var blockComment: (open: String, close: String)? {
+        switch self {
+        case .c, .javascript, .css: ("/*", "*/")
+        case .html, .xml: ("<!--", "-->")
+        case .plain, .json, .python, .config: nil
+        }
+    }
+
     public var label: String {
         switch self {
         case .plain: "Plain Text"

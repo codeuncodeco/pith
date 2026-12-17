@@ -201,6 +201,95 @@ do {
     document.finish()
 }
 
+// MARK: Text commands
+
+do {
+    let document = try open("abc\ndef\nghi\n", name: "commands.py")
+    let view = document.view, undo = document.undoManager!
+    func undoAll() { pump(); while undo.canUndo { undo.undo() } }
+
+    view.setSelectedRanges([NSRange(location: 1, length: 1), NSRange(location: 5, length: 1), NSRange(location: 9, length: 1)].map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
+    document.type("XY")
+    expect(document.storage.string, "aXYc\ndXYf\ngXYi\n", "typing into a column selection")
+    expect(view.editContext.selections, [3, 8, 13].map { NSRange(location: $0, length: 0) }, "a caret on each line after column typing")
+    view.deleteBackward(nil)
+    expect(document.storage.string, "aXc\ndXf\ngXi\n", "backspace on each line of a column")
+    pump()
+    undo.undo()
+    expect(document.storage.string, "aXYc\ndXYf\ngXYi\n", "one undo per column edit")
+    undoAll()
+
+    document.select(1)
+    view.perform(.moveDown)
+    expect(document.storage.string, "def\nabc\nghi\n", "move line down")
+    expect(view.selectedRange(), NSRange(location: 5, length: 0), "caret moves with the line")
+    check(view.columnCarets.isEmpty, "moving the caret ends column typing")
+    pump()
+    view.perform(.duplicateLine)
+    expect(document.storage.string, "def\nabc\nabc\nghi\n", "duplicate line")
+    pump()
+    expect(undo.undoActionName, "Duplicate Line", "undo names the command")
+    undo.undo()
+    expect(document.storage.string, "def\nabc\nghi\n", "duplicate undoes in one step")
+    undo.undo()
+    expect(document.storage.string, "abc\ndef\nghi\n", "move undoes in one step")
+
+    document.select(0, 7)
+    view.perform(.toggleComment)
+    expect(document.storage.string, "# abc\n# def\nghi\n", "comment uses the language's token")
+    view.perform(.toggleComment)
+    expect(document.storage.string, "abc\ndef\nghi\n", "and toggles back")
+    view.perform(.uppercase)
+    expect(document.storage.string, "ABC\nDEF\nghi\n", "uppercase the selection")
+    undoAll()
+
+    document.select(4)
+    document.type("  x ")
+    document.select(7)
+    view.perform(.selectWordOrLine)
+    expect(view.selectedRange(), NSRange(location: 6, length: 1), "first press selects the word")
+    view.perform(.selectWordOrLine)
+    expect(view.selectedRange(), NSRange(location: 6, length: 5), "second press selects the line, less its indent")
+    undoAll()
+
+    let pasteboard = NSPasteboard.general
+    let saved = pasteboard.string(forType: .string)
+    view.perform(.copyAll)
+    expect(pasteboard.string(forType: .string), "abc\ndef\nghi\n", "copy all")
+    document.select(0, 3)
+    view.perform(.copyAdd)
+    expect(pasteboard.string(forType: .string), "abc\ndef\nghi\n\n\nabc", "copy add appends after a blank line")
+    pasteboard.clearContents()
+    pasteboard.setString("Z", forType: .string)
+    document.select(4, 3)
+    view.perform(.swapClipboard)
+    expect(document.storage.string, "abc\nZ\nghi\n", "swap puts the clipboard in")
+    expect(pasteboard.string(forType: .string), "def", "and the selection on the clipboard")
+    pasteboard.clearContents()
+    if let saved { pasteboard.setString(saved, forType: .string) }
+
+    let item = TextCommand.deleteLine.menuItem()
+    check(view.validateMenuItem(item), "editing commands work in an editable view")
+    view.isEditable = false
+    check(!view.validateMenuItem(item), "and are off in a read-only one")
+    check(view.validateMenuItem(TextCommand.copyLine.menuItem()), "copying still works when read-only")
+    view.isEditable = true
+    document.finish()
+}
+
+do {
+    let document = try open("<p>\n", name: "tags.html")
+    document.select(3)
+    document.view.insertNewline(nil)
+    "<div class=\"a\">".forEach { document.type(String($0)) }
+    expect(document.storage.string, "<p>\n<div class=\"a\"></div>\n", "typing > closes the tag")
+    expect(document.view.selectedRange(), NSRange(location: 19, length: 0), "caret stays inside the tag")
+    "<br>".forEach { document.type(String($0)) }
+    expect(document.storage.string, "<p>\n<div class=\"a\"><br></div>\n", "empty elements aren't closed")
+    expect([EditorTextView.tagPair("a href=\"x\"").0, EditorTextView.tagPair("a href=\"x\"").1], ["<a href=\"x\">", "</a>"], "insert tag works out the closing tag")
+    document.finish()
+}
+
 // MARK: Wrapping, tabs and accessibility
 
 do {
@@ -255,8 +344,19 @@ do {
             if let submenu = item.submenu { walk(submenu) }
         }
     }
-    walk(MainMenu.make(delegate))
+    let menu = MainMenu.make(delegate)
+    walk(menu)
     check(seen.count > 25, "menu shortcuts exist")
+    var commands = Set<String>()
+    func collect(_ menu: NSMenu) {
+        for item in menu.items {
+            if item.action == #selector(EditorTextView.performTextCommand(_:)), let raw = item.representedObject as? String { commands.insert(raw) }
+            if let submenu = item.submenu { collect(submenu) }
+        }
+    }
+    collect(menu)
+    let missing = TextCommand.allCases.map(\.rawValue).filter { !commands.contains($0) }
+    check(missing.isEmpty, "every text command is in a menu; missing \(missing)")
 }
 
 // MARK: Go to line and scrolling

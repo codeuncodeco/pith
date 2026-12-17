@@ -166,6 +166,10 @@ check(Syntax.detect(fileName: ".gitconfig", firstLine: "") == .config, "dot file
 check(Syntax.detect(fileName: "run", firstLine: "#!/usr/bin/env python3") == .python, "shebang")
 check(Syntax.detect(fileName: "notes", firstLine: "hello") == .plain, "plain text")
 
+// MARK: Text commands and search
+
+commandChecks()
+
 // MARK: Speed
 
 func time(_ name: String, _ body: () -> Void) {

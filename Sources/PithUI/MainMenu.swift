@@ -110,6 +110,10 @@ enum MainMenu {
             item("Paste", #selector(NSText.paste), "v"),
             item("Delete", #selector(NSText.delete)),
             item("Select All", #selector(NSText.selectAll), "a"),
+            TextCommand.menu("Selection", [.selectWordOrLine, .selectLine, nil, .previousBlock, .nextBlock,
+                                           .selectToPreviousBlock, .selectToNextBlock, nil, .selectToBrace,
+                                           nil, .jumpToSelectionStart, .jumpToSelectionEnd]),
+            TextCommand.menu("Clipboard", [.copyAll, .copyAdd, .swapClipboard, .clearClipboard]),
             line(),
             submenu("Find", [
                 item("Find…", find, "f", tag: finder(.showFindInterface)),
@@ -121,9 +125,6 @@ enum MainMenu {
             ]),
             item("Go to Line…", #selector(EditorViewController.goToLine), "l"),
             line(),
-            item("Shift Left", #selector(EditorTextView.shiftLeft), "["),
-            item("Shift Right", #selector(EditorTextView.shiftRight), "]"),
-            line(),
             submenu("Spelling", [
                 item("Check Document Now", #selector(NSText.checkSpelling), ";"),
                 item("Check Spelling While Typing", #selector(NSTextView.toggleContinuousSpellChecking)),
@@ -134,12 +135,39 @@ enum MainMenu {
             ]),
         ])
 
+        _ = add("Text", [
+            item("Shift Left", #selector(EditorTextView.shiftLeft), "["),
+            item("Shift Right", #selector(EditorTextView.shiftRight), "]"),
+            TextCommand.moveUp.menuItem(), TextCommand.moveDown.menuItem(),
+            line(),
+            TextCommand.menu("Lines", [.duplicateLine, .cutLine, .copyLine, .deleteLine, nil,
+                                       .deleteToLineStart, .deleteToLineEnd, nil, .joinLines, .joinParagraphs,
+                                       .splitLines, .wrapToColumn]),
+            TextCommand.menu("Block", [.enclose, .duplicateSelection, nil, .padWithSpaces, .stripFirst, .stripLast,
+                                       .stripTrailing, .compressWhitespace, .mergeBlankLines, .removeBlankLines, nil,
+                                       .modifyLines, .alignLines, .sortLines]),
+            TextCommand.menu("Convert", [.uppercase, .lowercase, .invertCase, .titleCase, .sentenceCase, nil,
+                                         .tabsToSpaces, .spacesToTabs, .indentTabsToSpaces, .indentSpacesToTabs, nil,
+                                         .urlEncode, .urlDecode, .escapeC, .unescapeC, .charToHex, .hexToChar]),
+            TextCommand.menu("Insert", [.insertTag, nil, .insertShortDate, .insertLongDate, nil,
+                                        .insertFileName, .insertPath, .insertEncoding]),
+            line(),
+            TextCommand.toggleComment.menuItem(), TextCommand.blockComment.menuItem(),
+            TextCommand.matchingBrace.menuItem(),
+            TextCommand.increaseNumber.menuItem(), TextCommand.decreaseNumber.menuItem(),
+            TextCommand.updateTimestamps.menuItem(),
+        ])
+
         _ = add("Format", [
             submenu("Syntax", FormatMenu.syntaxItems()),
             submenu("Text Encoding", FormatMenu.encodingItems()),
             submenu("Line Endings", FormatMenu.lineEndingItems()),
             line(),
             toggle("Insert Spaces for Tabs", EditorSettings.Key.insertSpaces),
+            toggle("Auto-Indent", EditorSettings.Key.autoIndent),
+            toggle("Tab Key Indents Lines", EditorSettings.Key.tabIndents),
+            toggle("Backspace Removes Indent", EditorSettings.Key.backspaceUnindents),
+            toggle("Close HTML and XML Tags", EditorSettings.Key.autoCloseTags),
         ])
 
         _ = add("View", [
@@ -147,7 +175,7 @@ enum MainMenu {
             toggle("Line Numbers", EditorSettings.Key.lineNumbers),
             toggle("Highlight Current Line", EditorSettings.Key.currentLine),
             toggle("Show Invisibles", EditorSettings.Key.invisibles, "i", [.command, .shift]),
-            toggle("Status Bar", EditorSettings.Key.statusBar, "/"),
+            toggle("Status Bar", EditorSettings.Key.statusBar, "/", [.command, .option]),
             line(),
             item("Zoom In", #selector(EditorViewController.zoomIn), "+"),
             item("Zoom Out", #selector(EditorViewController.zoomOut), "-"),

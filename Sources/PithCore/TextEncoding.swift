@@ -23,6 +23,18 @@ public enum TextEncoding: String, CaseIterable, Sendable {
     }
 
     /// Unicode encodings can hold any text, so saving in them never loses characters.
+    /// The name used in charset and encoding declarations.
+    public var ianaName: String {
+        switch self {
+        case .utf8, .utf8BOM: "utf-8"
+        case .utf16LE, .utf16LENoBOM: "utf-16le"
+        case .utf16BE, .utf16BENoBOM: "utf-16be"
+        case .windows1252: "windows-1252"
+        case .latin1: "iso-8859-1"
+        case .macRoman: "macintosh"
+        }
+    }
+
     public var isUnicode: Bool { eightBit == nil }
 
     var bom: [UInt8] {

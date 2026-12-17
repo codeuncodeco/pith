@@ -140,6 +140,12 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         textView.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
         textView.tabWidth = s.tabWidth
         textView.insertsSpaces = s.insertSpaces
+        textView.indentWidth = s.indentWidth
+        textView.autoIndent = s.autoIndent
+        textView.tabIndents = s.tabIndents
+        textView.backspaceUnindents = s.backspaceUnindents
+        textView.autoCloseTags = s.autoCloseTags
+        textView.syntax = document.syntax
         textView.lineEnding = document.lineEnding
         textView.highlightsCurrentLine = s.currentLine
         if textChanged { keepingPosition { document.storage.setAttributes(attributes, range: NSRange(location: 0, length: document.storage.length)) } }
@@ -293,6 +299,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
             textView.setSelectedRange(NSRange(location: min(selection.location, document.storage.length), length: 0))
         }
         if highlighter.syntax != document.syntax { highlighter.setSyntax(document.syntax) }
+        textView.syntax = document.syntax
         textView.lineEnding = document.lineEnding
         updateGutterWidth()
         updateStatus()
