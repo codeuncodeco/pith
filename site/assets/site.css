@@ -1,0 +1,93 @@
+/* Design tokens for Pith's site, taken from the app's icon and editor palette.
+   Tailwind reads these through tailwind.config; fallback.css and sitemap.css use them too.
+   Channels are space-separated RGB so Tailwind can add opacity. */
+:root {
+  color-scheme: light dark;
+  --canvas: 255 255 255;   /* #ffffff, the editor background */
+  --surface: 245 246 248;  /* #f5f6f8 */
+  --ink: 36 38 43;         /* #24262b, the editor text: 15.1:1 on canvas */
+  --muted: 90 96 106;      /* #5a606a: 6.3:1 on canvas, 5.9:1 on surface */
+  --line: 228 230 234;     /* #e4e6ea, decorative rules only */
+  --edge: 138 145 156;     /* #8a919c, control borders: 3.2:1 */
+  --accent: 47 111 235;    /* #2f6feb, the icon's blue: focus rings, 4.6:1 */
+  --link: 36 89 179;       /* #2459b3: 6.7:1 on canvas, white on it 6.7:1 */
+  --on-link: 255 255 255;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: 22 23 25;     /* #161719 */
+    --surface: 31 32 35;    /* #1f2023 */
+    --ink: 230 231 234;     /* #e6e7ea: 14.5:1 */
+    --muted: 160 166 175;   /* #a0a6af: 7.3:1 */
+    --line: 44 46 51;       /* #2c2e33 */
+    --edge: 107 114 128;    /* #6b7280: 3.7:1 */
+    --accent: 134 174 240;  /* #86aef0: 8:1 */
+    --link: 134 174 240;
+    --on-link: 22 23 25;    /* dark text on the light blue button: 8:1 */
+  }
+}
+
+/* Stronger lines and text for people who ask for more contrast. */
+@media (prefers-contrast: more) {
+  :root { --muted: 52 56 62; --line: 138 145 156; --edge: 70 76 86; }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root { --muted: 214 217 222; --line: 107 114 128; --edge: 170 176 186; }
+}
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* One visible focus style everywhere, 3:1 or better in both schemes. */
+:focus-visible {
+  outline: 3px solid rgb(var(--accent));
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+}
+
+/* Keyboard keys in the shortcuts table. */
+kbd {
+  display: inline-block;
+  min-width: 1.75rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid rgb(var(--edge));
+  border-bottom-width: 2px;
+  border-radius: 0.4rem;
+  background: rgb(var(--canvas));
+  font: 0.9em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Images show a neutral block while they load, and readable alt text if they fail. */
+picture img { background: rgb(var(--surface)); color: rgb(var(--muted)); font-size: 0.95rem; }
+
+/* Copy buttons exist only when JavaScript runs. */
+.copy-host { position: relative; }
+.copy-button { position: absolute; top: 0.5rem; right: 0.5rem; }
+.no-js .copy-button { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Windows High Contrast and other forced colour modes: keep real borders and outlines. */
+@media (forced-colors: active) {
+  a[class*="rounded-xl"], .copy-button { border: 1px solid ButtonText; }
+  :focus-visible { outline-color: Highlight; }
+  picture img { border: 1px solid CanvasText; }
+}
+
+@media print {
+  :root { --canvas: 255 255 255; --surface: 255 255 255; --ink: 0 0 0; --muted: 40 40 40; --line: 200 200 200; }
+  [data-site-header] nav, .copy-button, a[href="#main"] { display: none !important; }
+  body { font-size: 11pt; }
+  a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; word-break: break-all; }
+  section, figure, pre, table, li { break-inside: avoid; }
+  picture img { box-shadow: none !important; max-width: 70% !important; }
+}

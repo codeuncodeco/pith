@@ -98,6 +98,7 @@ input methods, dictation, spelling and VoiceOver come from the system.
 | `Sources/PithCore` | Encodings, line index, lexers, text commands, search. No AppKit |
 | `Sources/PithUI` | Document, editor, find bar, gutter, status bar, menus, settings |
 | `Sources/PithTool` | The `pith` command |
+| `site-src`, `site` | The website at pith.codeuncode.com; see [site-src/README.md](site-src/README.md) |
 | `Sources/CoreChecks` | Checks for the core, including random edits |
 | `Sources/EditorChecks` | Checks that drive real editor windows |
 

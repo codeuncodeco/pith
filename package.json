@@ -1,0 +1,15 @@
+{
+  "name": "pith-site",
+  "private": true,
+  "description": "Build and deploy tooling for the Pith website. The app itself is Swift; see Package.swift.",
+  "scripts": {
+    "site:build": "python3 -I Scripts/build-site.py",
+    "site:images": "python3 -I Scripts/build-site.py --images",
+    "site:preview": "wrangler dev",
+    "site:check": "wrangler deploy --dry-run",
+    "site:deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.175.0"
+  }
+}
