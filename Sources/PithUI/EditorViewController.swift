@@ -1,18 +1,23 @@
 import AppKit
 import PithCore
 
-final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLayoutManagerDelegate {
+final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLayoutManagerDelegate, NSTextContentStorageDelegate {
     private unowned let document: Document
     private let contentStorage = NSTextContentStorage()
     private let layoutManager = NSTextLayoutManager()
     private(set) var textView: EditorTextView!
     private(set) var highlighter: Highlighter
+    private(set) var finder: Finder!
     let scrollView = EditorScrollView()
     private lazy var gutter = LineNumberGutter(scrollView: scrollView)
     let statusBar = StatusBar()
     private var statusHeight: NSLayoutConstraint!
+    /// The app's settings with the file's own variables on top.
     private var settings = EditorSettings.current
     private var zoom = 0.0
+    private var stampedLog = false
+    /// A copy, since this controller can outlive its document.
+    private var fileVariables = FileVariables()
     private var observers = [NSObjectProtocol]()
 
     init(document: Document) {
@@ -23,14 +28,24 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     required init?(coder: NSCoder) { fatalError() }
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
+    /// The window can outlive the document, so stop reacting to settings
+    /// and theme changes, which read the document, once it closes.
+    func documentWillClose() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+    }
+
     // MARK: Building the view
 
     override func loadView() {
+        fileVariables = document.fileVariables
+        settings = EditorSettings.current.applying(fileVariables)
         let container = NSTextContainer(size: NSSize(width: 800, height: CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = 6
         layoutManager.textContainer = container
         layoutManager.delegate = self
         contentStorage.textStorage = document.storage
+        contentStorage.delegate = self
         contentStorage.addTextLayoutManager(layoutManager)
         contentStorage.primaryTextLayoutManager = layoutManager
 
@@ -39,8 +54,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
-        textView.usesFindBar = true
-        textView.isIncrementalSearchingEnabled = true
+        textView.usesFindBar = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
@@ -71,17 +85,33 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         scrollView.hasVerticalRuler = true
         highlighter.attach(to: layoutManager)
 
+        finder = Finder(textView: textView)
+        let findBar = finder.bar
+        findBar.isHidden = true
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 840, height: 600))
-        for view in [scrollView, statusBar] {
+        for view in [findBar, scrollView, statusBar] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         statusHeight = statusBar.topAnchor.constraint(equalTo: root.bottomAnchor, constant: -26)
+        let findTop = scrollView.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor)
+        let belowFind = scrollView.topAnchor.constraint(equalTo: findBar.bottomAnchor)
+        finder.onVisibilityChange = { [weak self] in
+            guard let self else { return }
+            self.keepingPosition {
+                findTop.isActive = !self.finder.isVisible
+                belowFind.isActive = self.finder.isVisible
+                self.view.layoutSubtreeIfNeeded()
+            }
+        }
         NSLayoutConstraint.activate([
             statusHeight,
             scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            findBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            findBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            findBar.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            findTop,
             scrollView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
             statusBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -103,34 +133,51 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
             center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.settingsChanged()
             },
+            center.addObserver(forName: Theme.changed, object: nil, queue: .main) { [weak self] _ in
+                self?.themeChanged()
+            },
         ]
     }
 
     override func viewDidAppear() {
         super.viewDidAppear()
+        applyWindowSettings(settings)
         view.window?.makeFirstResponder(textView)
         updateStatus()
+        updateReadOnly()
+        if !stampedLog { stampedLog = true; document.stampLogIfNeeded() }
+    }
+
+    private func updateReadOnly() {
+        textView.isEditable = !document.isReadOnly
+        view.window?.subtitle = document.isReadOnly ? "Read Only" : ""
     }
 
     func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation,
                            in element: NSTextElement) -> NSTextLayoutFragment {
-        settings.invisibles
-            ? InvisiblesFragment(textElement: element, range: element.elementRange)
+        MarksFragment.anything
+            ? MarksFragment(textElement: element, range: element.elementRange)
             : NSTextLayoutFragment(textElement: element, range: element.elementRange)
     }
 
     // MARK: Settings
 
     private func settingsChanged() {
-        let new = EditorSettings.current
+        let new = EditorSettings.current.applying(fileVariables)
         guard new != settings else { return }
         let old = settings
         settings = new
         let textChanged = old.fontName != new.fontName || old.fontSize != new.fontSize || old.tabWidth != new.tabWidth
+            || old.wrapByCharacter != new.wrapByCharacter
         apply(new, textChanged: textChanged)
-        if old.invisibles != new.invisibles {
+        let marksChanged = old.invisibles != new.invisibles || old.lineEndingMarks != new.lineEndingMarks || old.wrapMarks != new.wrapMarks
+        let paragraphsChanged = old.wrapIndent != new.wrapIndent || old.wrapByCharacter != new.wrapByCharacter
+        if paragraphsChanged, !textChanged {
+            keepingPosition { reformatParagraphs() }
+        } else if marksChanged {
             keepingPosition { layoutManager.invalidateLayout(for: layoutManager.documentRange) }
         }
+        if old.titleStyle != new.titleStyle { view.window?.windowController?.synchronizeWindowTitleWithDocumentName() }
     }
 
     private func apply(_ s: EditorSettings, textChanged: Bool) {
@@ -140,6 +187,20 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         textView.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
         textView.tabWidth = s.tabWidth
         textView.insertsSpaces = s.insertSpaces
+        textView.indentWidth = s.indentWidth
+        textView.autoIndent = s.autoIndent
+        textView.tabIndents = s.tabIndents
+        textView.backspaceUnindents = s.backspaceUnindents
+        textView.autoCloseTags = s.autoCloseTags
+        textView.syntax = document.syntax
+        MarksFragment.spaces = s.invisibles
+        MarksFragment.lineEndings = s.lineEndingMarks
+        MarksFragment.wraps = s.wrapMarks && s.wrapLines
+        textView.indentGuides = s.indentGuides
+        textView.longLineMode = s.longLineMode
+        textView.longLineColumn = s.longLineColumn
+        if let font = attributes[.font] as? NSFont { textView.columnWidth = (" " as NSString).size(withAttributes: [.font: font]).width }
+        applyWindowSettings(s)
         textView.lineEnding = document.lineEnding
         textView.highlightsCurrentLine = s.currentLine
         if textChanged { keepingPosition { document.storage.setAttributes(attributes, range: NSRange(location: 0, length: document.storage.length)) } }
@@ -168,6 +229,66 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         statusHeight.constant = s.statusBar ? -26 : 0
         updateGutterWidth()
         textView.needsDisplay = true
+    }
+
+    private var themeRedrawPending = false
+
+    /// Colours are read when drawn, so only the drawing needs redoing. A colour
+    /// picker sends many changes while dragging; they're redrawn once per pass.
+    private func themeChanged() {
+        guard !themeRedrawPending else { return }
+        themeRedrawPending = true
+        DispatchQueue.main.async { [weak self] in
+            self?.themeRedrawPending = false
+            self?.redrawForTheme()
+        }
+    }
+
+    private func redrawForTheme() {
+        keepingPosition { layoutManager.invalidateLayout(for: layoutManager.documentRange) }
+        for view in [textView, gutter, statusBar, finder.bar, view] as [NSView?] { view?.needsDisplay = true }
+        view.window?.backgroundColor = Theme.background
+    }
+
+    func applyWindowSettings(_ s: EditorSettings) {
+        guard let window = view.window else { return }
+        window.level = s.alwaysOnTop ? .floating : .normal
+        window.alphaValue = s.translucent ? 0.85 : 1
+    }
+
+    /// Makes the content storage build its paragraphs again, for a new wrap indent.
+    private func reformatParagraphs() {
+        let all = NSRange(location: 0, length: document.storage.length)
+        guard all.length > 0 else { return }
+        document.storage.beginEditing()
+        document.storage.edited(.editedAttributes, range: all, changeInLength: 0)
+        document.storage.endEditing()
+    }
+
+    // MARK: Wrapped line indent
+
+    /// Wrapped rows line up under the start of their line's text, or one level
+    /// deeper. Done per paragraph as it is laid out, so it costs nothing for
+    /// text out of view.
+    func textContentStorage(_ storage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
+        guard settings.wrapLines, settings.wrapIndent != "none", range.length > 0, textView != nil, let text = storage.textStorage else { return nil }
+        let units = text.mutableString
+        var width = 0, i = range.location
+        let end = min(NSMaxRange(range), range.location + 200)
+        while i < end {
+            let u = units.character(at: i)
+            if u == 32 { width += 1 } else if u == 9 { width += settings.tabWidth - width % settings.tabWidth } else { break }
+            i += 1
+        }
+        if i == NSMaxRange(range) { return nil }            // a blank line
+        if settings.wrapIndent == "deeper" { width += settings.indentWidth > 0 ? settings.indentWidth : settings.tabWidth }
+        guard width > 0 else { return nil }
+        let indent = min(CGFloat(width) * textView.columnWidth, max(0, scrollView.contentView.bounds.width * 0.5))
+        let paragraph = NSMutableAttributedString(attributedString: text.attributedSubstring(from: range))
+        let style = ((paragraph.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle) ?? .default).mutableCopy() as! NSMutableParagraphStyle
+        style.headIndent = indent
+        paragraph.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: paragraph.length))
+        return NSTextParagraph(attributedString: paragraph)
     }
 
     /// The clip view can extend under the line numbers, so leave out its insets.
@@ -275,12 +396,14 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
 
     func textDidChange(_ notification: Notification) {
         highlighter.didEdit(visible: gutter.visibleLines)
+        finder.textChanged()
         updateGutterWidth()
         updateStatus()
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
         gutter.needsDisplay = true
+        textView.updateBraces()
         updateStatus()
     }
 
@@ -292,7 +415,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
             textView.typingAttributes = settings.attributes(zoom: zoom)
             textView.setSelectedRange(NSRange(location: min(selection.location, document.storage.length), length: 0))
         }
+        if textReplaced { fileVariables = document.fileVariables; settingsChanged() }
+        updateReadOnly()
         if highlighter.syntax != document.syntax { highlighter.setSyntax(document.syntax) }
+        textView.syntax = document.syntax
         textView.lineEnding = document.lineEnding
         updateGutterWidth()
         updateStatus()
@@ -317,6 +443,19 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         StatusBar.fill(statusBar.encoding, title: document.encoding.label, items: FormatMenu.encodingItems())
         StatusBar.fill(statusBar.lineEnding, title: document.hasMixedLineEndings ? "Mixed" : document.lineEnding.label, items: FormatMenu.lineEndingItems())
     }
+
+    // MARK: Find
+
+    @objc func showFind(_ sender: Any?) { finder.show(replace: false) }
+    @objc func showReplace(_ sender: Any?) { finder.show(replace: true) }
+    @objc func findNext(_ sender: Any?) { finder.find(backwards: false) }
+    @objc func findPrevious(_ sender: Any?) { finder.find(backwards: true) }
+    @objc func replaceAndFind(_ sender: Any?) { finder.replace() }
+    @objc func selectToNextMatch(_ sender: Any?) { finder.extend(backwards: false) }
+    @objc func selectToPreviousMatch(_ sender: Any?) { finder.extend(backwards: true) }
+    @objc func useSelectionForFind(_ sender: Any?) { finder.useSelection(forReplace: false) }
+    @objc func useSelectionForReplace(_ sender: Any?) { finder.useSelection(forReplace: true) }
+    @objc func hideFind(_ sender: Any?) { finder.hide() }
 
     // MARK: Go to line
 

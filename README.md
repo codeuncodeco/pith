@@ -13,18 +13,47 @@ not affiliated with or endorsed by its author.
 
 ## What it does
 
-- Tabs, autosave, Versions, printing and recent files, the way Mac apps do them
-- Find and replace, Go to Line (`12` or `12:5`), Option-drag to select columns
-- Syntax colours for HTML, XML, CSS, JavaScript, JSON, C, C++, Python and config files
-- UTF-8, UTF-16, Windows-1252, ISO Latin-1 and Mac Roman, detected when opened
-- LF, CRLF and CR line endings, detected and convertible
-- Line numbers, line wrapping, invisibles, zoom, light and dark
+Everything Notepad2 does, apart from Windows-only parts, the Mac way. See
+[docs/parity.md](docs/parity.md) for every Notepad2 command and where it is in Pith.
+
+- **Lines and blocks:** move, duplicate, join, split, sort, align, enclose, pad, number
+  with Modify Lines, remove blanks and trailing spaces, change case, tabs to spaces
+- **Code:** colours for 33 languages, from C and Python to Swift, Rust, TypeScript,
+  Markdown, YAML and Terraform; toggle comments ⌘/; bracket matching; closing HTML tags
+- **Find:** a find bar with regular expressions, whole words, replace in selection,
+  match counts and recent searches
+- **Files:** about 60 encodings, detected or chosen; LF, CRLF and CR line endings;
+  Emacs-style file variables such as `tab-width: 8`; Favourites; Open With; `.LOG` files
+- **View:** line numbers, indent guides, long line marker, spaces and line endings,
+  wrap marks, editable light and dark colours, keep on top, zoom
+- **Mac:** tabs, autosave, Versions, printing, Option-drag to edit columns, VoiceOver,
+  dictation and input methods
+- **Terminal:** `pith file:12`, `--find`, `--wait` for Git, and piped input
 
 Files you don't edit are never altered, and a file is never saved in an encoding that
 would lose characters.
 
 **Autosave is on**, as in TextEdit: edits go to the file without pressing Save. To get an
-earlier version back, use File > Revert To.
+earlier version back, use File > Revert To. To save only when you press ⌘S, turn it off
+in Settings > Files.
+
+## The pith command
+
+```sh
+pith notes.txt                    # open a file
+pith src/main.c:120:5             # at line 120, column 5
+pith --find TODO app.js           # with the first TODO selected
+pith -e windows-1251 old.txt      # read as a particular encoding
+git log | pith                    # piped text in a new document
+git config --global core.editor "pith --wait"
+```
+
+`pith --help` lists the rest. Homebrew links it for you. Otherwise, link it from the
+app:
+
+```sh
+ln -s /Applications/Pith.app/Contents/Helpers/pith /usr/local/bin/pith
+```
 
 ## Install
 
@@ -36,7 +65,8 @@ Scripts/bundle.sh
 open dist/Pith.app
 ```
 
-There is also a Homebrew formula in [Formula/pith.rb](Formula/pith.rb).
+There is also a Homebrew formula in [Formula/pith.rb](Formula/pith.rb), which installs
+the app and the `pith` command.
 
 ## Speed
 
@@ -65,8 +95,9 @@ input methods, dictation, spelling and VoiceOver come from the system.
 
 | | |
 |---|---|
-| `Sources/PithCore` | Encodings, line index, lexers. No AppKit |
-| `Sources/PithUI` | Document, editor, gutter, status bar, menus |
+| `Sources/PithCore` | Encodings, line index, lexers, text commands, search. No AppKit |
+| `Sources/PithUI` | Document, editor, find bar, gutter, status bar, menus, settings |
+| `Sources/PithTool` | The `pith` command |
 | `Sources/CoreChecks` | Checks for the core, including random edits |
 | `Sources/EditorChecks` | Checks that drive real editor windows |
 
@@ -81,5 +112,5 @@ To add a language, write a lexer in `Sources/PithCore/Lexers` and list it in `Sy
 
 ## License
 
-[BSD 3-Clause](LICENSE). Some keyword lists and detection logic come from Notepad2, whose
+[BSD 3-Clause](LICENSE). Much of Pith's behaviour is ported from Notepad2, whose
 license and copyright notice are in [NOTICE](NOTICE).
