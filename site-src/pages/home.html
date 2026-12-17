@@ -1,245 +1,279 @@
-    <section aria-labelledby="hero-title" class="mx-auto max-w-6xl px-5 pb-12 pt-14 sm:px-8 sm:pt-20">
-      <div class="max-w-3xl">
-        <p class="mb-4 text-sm font-medium tracking-wide text-muted">Free and open source · macOS 14 or later · Apple silicon and Intel</p>
-        <h1 id="hero-title" class="text-4xl font-bold leading-[1.1] tracking-tight sm:text-6xl">A small, fast text editor for the Mac.</h1>
-        <p class="mt-6 max-w-prose text-lg text-muted sm:text-xl">
-          Pith is a native Mac text editor for code, notes and config files. It opens a 10&nbsp;MB file in a fifth of a second,
-          colours 33 languages, and does everything <a class="text-link underline underline-offset-2 hover:no-underline" href="#notepad2">Notepad2</a> did, the Mac way.
-          The whole app is 3.3&nbsp;MB.
-        </p>
-        <div class="mt-8 flex flex-wrap gap-3">
-          <a href="#install" class="inline-flex min-h-12 items-center rounded-xl bg-link px-6 font-semibold text-on-link shadow-sm transition-colors hover:bg-link/90 active:bg-link/80">Install Pith</a>
-          <a href="https://github.com/codeuncodeco/pith" class="inline-flex min-h-12 items-center rounded-xl border border-edge px-6 font-semibold text-ink transition-colors hover:bg-surface active:bg-line">View the source on GitHub</a>
+    <section aria-labelledby="hero-title" class="overflow-x-clip">
+      <div class="mx-auto max-w-6xl px-5 pt-14 sm:px-8 sm:pt-24">
+        <h1 id="hero-title" class="max-w-4xl text-[clamp(2.75rem,8.5vw,6.25rem)] font-semibold leading-[0.95] tracking-display">A small, fast text editor for the Mac.<span class="caret" aria-hidden="true"></span></h1>
+        <div class="mt-8 flex flex-col gap-8 lg:mt-10 lg:flex-row lg:items-end lg:justify-between">
+          <p class="max-w-xl text-lg text-muted sm:text-xl">
+            Pith opens a 10&nbsp;MB file in a fifth of a second, colours 33 languages, and does everything
+            <a class="text-link underline underline-offset-4 hover:no-underline" href="#notepad2">Notepad2</a> did, the Mac way.
+            The whole app is 3.3&nbsp;MB, and free.
+          </p>
+          <div class="flex shrink-0 flex-wrap gap-3">
+            <a href="#install" class="inline-flex min-h-12 items-center rounded-full bg-ink px-7 font-semibold text-canvas transition-opacity hover:opacity-85 active:opacity-75">Install Pith</a>
+            <a href="https://github.com/codeuncodeco/pith" class="inline-flex min-h-12 items-center gap-2 rounded-full px-6 font-semibold text-ink ring-1 ring-inset ring-edge transition-colors hover:bg-ink/5 active:bg-ink/10">Source on GitHub <span aria-hidden="true">→</span></a>
+          </div>
         </div>
       </div>
-      <figure class="mt-12 sm:mt-16">
-        <pith-picture name="html" w="840" h="600" eager class="mx-auto w-full max-w-4xl rounded-xl shadow-2xl shadow-black/10 ring-1 ring-line dark:shadow-black/50"
-          alt="A Pith window editing an HTML file: line numbers down the left, tags, attributes, strings and a script in different colours, and a status bar reading Line 18 of 22, Column 7, 647 characters, HTML, UTF-8, LF."></pith-picture>
-        <figcaption class="sr-only">Pith editing an HTML file, in your Mac's light or dark appearance.</figcaption>
-      </figure>
-    </section>
-
-    <section aria-labelledby="numbers-title" class="border-y border-line bg-surface">
-      <div class="mx-auto max-w-6xl px-5 py-10 sm:px-8">
-        <h2 id="numbers-title" class="sr-only">Pith in numbers</h2>
-        <dl class="grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-5">
-          <div class="flex flex-col-reverse gap-1"><dt class="text-[0.95rem] text-muted">to open 10&nbsp;MB of JavaScript</dt><dd class="text-3xl font-bold tracking-tight">0.21&nbsp;s</dd></div>
-          <div class="flex flex-col-reverse gap-1"><dt class="text-[0.95rem] text-muted">per keystroke, typically</dt><dd class="text-3xl font-bold tracking-tight">3&nbsp;ms</dd></div>
-          <div class="flex flex-col-reverse gap-1"><dt class="text-[0.95rem] text-muted">for the whole app</dt><dd class="text-3xl font-bold tracking-tight">3.3&nbsp;MB</dd></div>
-          <div class="flex flex-col-reverse gap-1"><dt class="text-[0.95rem] text-muted">languages coloured</dt><dd class="text-3xl font-bold tracking-tight">33</dd></div>
-          <div class="flex flex-col-reverse gap-1"><dt class="text-[0.95rem] text-muted">text encodings</dt><dd class="text-3xl font-bold tracking-tight">About 60</dd></div>
-        </dl>
-        <p class="mt-8 max-w-prose text-sm text-muted">Measured on an M1 Mac with 16&nbsp;GB of memory, including drawing; the slowest of several runs.
-          A 100&nbsp;MB file opens in 1.3&nbsp;s. One honest limit: a file that is a single enormous line, such as minified JSON, opens fine but is slow to edit.</p>
+      <div class="relative mx-auto mt-14 max-w-6xl px-3 sm:mt-20 sm:px-8">
+        <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 -top-16 bottom-0 bg-[radial-gradient(60%_55%_at_50%_45%,rgb(var(--accent)/0.16),transparent_70%)]"></div>
+        <pith-demo name="code" eager class="relative mx-auto max-w-5xl">Typing a menu into an HTML page. Colours appear as you type, each closing tag is added for you, and ⌘/ comments a line out and back in.</pith-demo>
       </div>
     </section>
 
-    <section id="features" aria-labelledby="features-title" class="mx-auto max-w-6xl scroll-mt-6 px-5 py-16 sm:px-8 sm:py-24">
-      <h2 id="features-title" class="text-3xl font-bold tracking-tight sm:text-4xl">What it does</h2>
-      <p class="mt-4 max-w-prose text-lg text-muted">Everything you reach for in a plain text editor, and nothing that gets in the way.</p>
-      <ul class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <li class="rounded-2xl border border-line bg-surface p-6">
-          <h3 class="text-lg font-semibold">Lines and blocks</h3>
-          <p class="mt-2 text-muted">Move, duplicate, join, split, sort and align lines. Number them with Modify Lines, enclose a selection, remove trailing spaces, change case. Every command undoes in one step.</p>
-        </li>
-        <li class="rounded-2xl border border-line bg-surface p-6">
-          <h3 class="text-lg font-semibold">Find and replace</h3>
-          <p class="mt-2 text-muted">A find bar with regular expressions, whole words, match counts and replace in selection. Large files are searched in the background, so typing never waits.</p>
-        </li>
-        <li class="rounded-2xl border border-line bg-surface p-6">
-          <h3 class="text-lg font-semibold">Code</h3>
-          <p class="mt-2 text-muted">Colours for 33 languages, from C and Python to Swift, Rust, TypeScript, Markdown, YAML and Terraform. Toggle comments with ⌘/, jump between brackets, and get closing HTML tags as you type.</p>
-        </li>
-        <li class="rounded-2xl border border-line bg-surface p-6">
-          <h3 class="text-lg font-semibold">Files</h3>
-          <p class="mt-2 text-muted">About 60 encodings, detected when a file opens. LF, CRLF and CR line endings. Favourites, Open With, read-only mode and <code class="font-mono text-[0.9em]">.LOG</code> diaries.</p>
-        </li>
-        <li class="rounded-2xl border border-line bg-surface p-6">
-          <h3 class="text-lg font-semibold">View</h3>
-          <p class="mt-2 text-muted">Line numbers, indent guides, a long line marker, visible spaces and line endings, wrap marks, zoom, and light and dark colours you can edit.</p>
-        </li>
-        <li class="rounded-2xl border border-line bg-surface p-6">
-          <h3 class="text-lg font-semibold">Made of the Mac</h3>
-          <p class="mt-2 text-muted">Tabs, autosave, Versions, printing, dictation, input methods and VoiceOver come from macOS itself, because the editor is Apple's own text view.</p>
-        </li>
-      </ul>
-      <figure class="mt-12 grid items-center gap-6 md:grid-cols-[3fr_2fr]">
-        <pith-picture name="guides" w="560" h="445" class="w-full rounded-xl ring-1 ring-line shadow-xl shadow-black/5 dark:shadow-black/40"
-          alt="A Python file in Pith with indent guides, a ¬ mark at the end of each line, and the two matching curly brackets on line 9 highlighted."></pith-picture>
-        <figcaption class="max-w-prose text-muted">Indent guides, line ending marks and bracket matching, all switched on from the View menu.</figcaption>
-      </figure>
+    <section aria-labelledby="numbers-title" class="mx-auto mt-20 max-w-6xl px-5 sm:mt-28 sm:px-8">
+      <h2 id="numbers-title" class="sr-only">Pith in numbers</h2>
+      <dl class="grid grid-cols-2 gap-x-6 border-y border-line sm:grid-cols-3 lg:grid-cols-5">
+        <div class="flex flex-col-reverse gap-1 py-6"><dt class="text-[0.95rem] text-muted">to open 10&nbsp;MB of JavaScript</dt><dd class="font-mono text-3xl font-medium tracking-tight sm:text-4xl">0.21<span class="text-muted">s</span></dd></div>
+        <div class="flex flex-col-reverse gap-1 py-6"><dt class="text-[0.95rem] text-muted">per keystroke, typically</dt><dd class="font-mono text-3xl font-medium tracking-tight sm:text-4xl">3<span class="text-muted">ms</span></dd></div>
+        <div class="flex flex-col-reverse gap-1 py-6"><dt class="text-[0.95rem] text-muted">for the whole app</dt><dd class="font-mono text-3xl font-medium tracking-tight sm:text-4xl">3.3<span class="text-muted">MB</span></dd></div>
+        <div class="flex flex-col-reverse gap-1 py-6"><dt class="text-[0.95rem] text-muted">languages coloured</dt><dd class="font-mono text-3xl font-medium tracking-tight sm:text-4xl">33</dd></div>
+        <div class="flex flex-col-reverse gap-1 py-6"><dt class="text-[0.95rem] text-muted">text encodings</dt><dd class="font-mono text-3xl font-medium tracking-tight sm:text-4xl">~60</dd></div>
+      </dl>
+      <p class="mt-5 max-w-3xl text-sm text-muted">Measured on an M1 Mac with 16&nbsp;GB of memory, including drawing; the slowest of several runs.
+        A 100&nbsp;MB file opens in 1.3&nbsp;s. One honest limit: a file that is a single enormous line, such as minified JSON, opens fine but is slow to edit.</p>
     </section>
 
-    <section id="how" aria-labelledby="how-title" class="scroll-mt-6 border-t border-line bg-surface">
-      <div class="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
-        <h2 id="how-title" class="text-3xl font-bold tracking-tight sm:text-4xl">How it works</h2>
-        <p class="mt-4 max-w-prose text-lg text-muted">Straight answers to the questions people ask first.</p>
-        <div class="mt-10 grid gap-x-12 gap-y-10 lg:grid-cols-2 [&>*]:min-w-0">
-          <div data-faq>
-            <h3 class="text-xl font-semibold">Does Pith save automatically?</h3>
-            <div class="mt-2 space-y-3 text-muted">
+    <section id="features" aria-labelledby="features-title" class="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
+      <h2 id="features-title" class="max-w-3xl text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-[1.02] tracking-display">Built for the edits you make all day.</h2>
+      <p class="mt-5 max-w-prose text-lg text-muted">Every command undoes in one step, and every one is in the menus, so you can find it before you learn its shortcut.</p>
+
+      <div class="mt-16 space-y-24 sm:mt-20 sm:space-y-32">
+        <div class="grid items-center gap-8 lg:grid-cols-[2fr_3fr] lg:gap-16 [&>*]:min-w-0">
+          <div>
+            <h3 class="text-2xl font-semibold tracking-tight sm:text-3xl">Rearrange lines without the mouse.</h3>
+            <p class="mt-4 text-lg text-muted">Sort, move, duplicate, join and align lines, number them with Modify Lines, or enclose a selection in quotes or tags. The whole Notepad2 toolbox is in the Text menu.</p>
+            <ul class="mt-6 space-y-3" aria-label="Shortcuts for lines">
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-1"><pith-keys>⌥⌘[</pith-keys> <pith-keys>⌥⌘]</pith-keys><span class="text-muted">Move a line up or down</span></li>
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-1"><pith-keys>⌘D</pith-keys><span class="text-muted">Duplicate a line</span></li>
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-1"><pith-keys>⇧⌘K</pith-keys><span class="text-muted">Delete a line</span></li>
+            </ul>
+          </div>
+          <pith-demo name="lines">Sorting six import lines, moving one to the end of the block with ⌥⌘], then duplicating a line with ⌘D and deleting it with ⇧⌘K.</pith-demo>
+        </div>
+
+        <div class="grid items-center gap-8 lg:grid-cols-[3fr_2fr] lg:gap-16 [&>*]:min-w-0">
+          <div class="lg:order-last">
+            <h3 class="text-2xl font-semibold tracking-tight sm:text-3xl">Type on every line at once.</h3>
+            <p class="mt-4 text-lg text-muted">Hold Option and drag down a column, then type. Pith writes on every line together, at the start, the end, or anywhere between. Backspace and Delete work across the column too.</p>
+          </div>
+          <pith-demo name="columns">Five lines of colour names. A caret is placed at the start of each, and typing “export const ” once adds it to all five; then “as const” is added before every semicolon.</pith-demo>
+        </div>
+
+        <div class="grid items-center gap-8 lg:grid-cols-[2fr_3fr] lg:gap-16 [&>*]:min-w-0">
+          <div>
+            <h3 class="text-2xl font-semibold tracking-tight sm:text-3xl">Find and replace, with real regular expressions.</h3>
+            <p class="mt-4 text-lg text-muted">Matches are counted and highlighted as you type. Use groups in the replacement, replace only inside a selection, or match whole words. Big files are searched in the background, so typing never waits.</p>
+            <ul class="mt-6 space-y-3" aria-label="Shortcuts for finding">
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-1"><pith-keys>⌘F</pith-keys><span class="text-muted">Find</span></li>
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-1"><pith-keys>⌥⌘F</pith-keys><span class="text-muted">Find and replace</span></li>
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-1"><pith-keys>⌘E</pith-keys><span class="text-muted">Search for the selected text</span></li>
+            </ul>
+          </div>
+          <pith-demo name="find">A spending list with dates written 2026-01-04. The regular expression (\d{4})-(\d\d)-(\d\d) finds all six, and the replacement \3/\2/\1 rewrites them as 04/01/2026.</pith-demo>
+        </div>
+      </div>
+
+      <h3 class="mt-28 text-2xl font-semibold tracking-tight sm:mt-36 sm:text-3xl">And the rest of a proper editor.</h3>
+      <ul class="mt-10 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+        <li class="border-t border-line pt-5">
+          <h4 class="font-semibold">Code</h4>
+          <p class="mt-2 text-muted">Colours for 33 languages, from C and Python to Swift, Rust, TypeScript, Markdown, YAML and Terraform. Comments with ⌘/, bracket matching, and HTML tags that close themselves.</p>
+        </li>
+        <li class="border-t border-line pt-5">
+          <h4 class="font-semibold">Files</h4>
+          <p class="mt-2 text-muted">About 60 encodings and every line ending, detected when a file opens and kept when it saves. Favourites, Open With, read-only mode and <code class="font-mono text-[0.9em]">.LOG</code> diaries.</p>
+        </li>
+        <li class="border-t border-line pt-5">
+          <h4 class="font-semibold">View</h4>
+          <p class="mt-2 text-muted">Line numbers, indent guides, a long line marker, visible spaces and line endings, wrap marks, zoom, and light and dark colours you can edit.</p>
+        </li>
+        <li class="border-t border-line pt-5">
+          <h4 class="font-semibold">Typing</h4>
+          <p class="mt-2 text-muted">Indent size apart from tab width, Tab and Backspace that work on indentation, and auto-indent, all of which a file can set for itself.</p>
+        </li>
+        <li class="border-t border-line pt-5">
+          <h4 class="font-semibold">Text tools</h4>
+          <p class="mt-2 text-muted">Change case, pad, strip and compress spaces, convert tabs, encode URLs, escape quotes, insert dates and paths, and step numbers up and down.</p>
+        </li>
+        <li class="border-t border-line pt-5">
+          <h4 class="font-semibold">Made of the Mac</h4>
+          <p class="mt-2 text-muted">Tabs, autosave, Versions, printing, dictation, input methods and VoiceOver come from macOS itself, because the editor is Apple’s own text view.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section id="shortcuts" aria-labelledby="shortcuts-title" class="bg-surface">
+      <div class="mx-auto grid max-w-6xl gap-12 px-5 py-24 sm:px-8 sm:py-32 lg:grid-cols-[1fr_2fr] [&>*]:min-w-0">
+        <div>
+          <h2 id="shortcuts-title" class="text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-[1.02] tracking-display">Shortcuts worth learning.</h2>
+          <p class="mt-5 text-lg text-muted">Mac conventions first. Anything without a shortcut can have one: System Settings&nbsp;&gt; Keyboard&nbsp;&gt; Keyboard Shortcuts&nbsp;&gt; App Shortcuts.</p>
+        </div>
+        <dl class="grid gap-x-10 sm:grid-cols-2">
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Find</dt><dd><pith-keys>⌘F</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Find and replace</dt><dd><pith-keys>⌥⌘F</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Next match</dt><dd><pith-keys>⌘G</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Previous match</dt><dd><pith-keys>⇧⌘G</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Go to line or line:column</dt><dd><pith-keys>⌘L</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Toggle comment</dt><dd><pith-keys>⌘/</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Duplicate line</dt><dd><pith-keys>⌘D</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Delete line</dt><dd><pith-keys>⇧⌘K</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Move line up</dt><dd><pith-keys>⌥⌘[</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Move line down</dt><dd><pith-keys>⌥⌘]</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Join lines</dt><dd><pith-keys>⌥⌘J</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Select line</dt><dd><pith-keys>⇧⌘L</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Go to matching bracket</dt><dd><pith-keys>⌃⌘B</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Wrap lines</dt><dd><pith-keys>⌥⌘L</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Uppercase</dt><dd><pith-keys>⌃⌘U</pith-keys></dd></div>
+          <div class="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2"><dt>Lowercase</dt><dd><pith-keys>⌃⌘L</pith-keys></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="command" aria-labelledby="command-title" class="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
+      <div class="grid gap-12 lg:grid-cols-[2fr_3fr] lg:gap-16 [&>*]:min-w-0">
+        <div>
+          <h2 id="command-title" class="text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-[1.02] tracking-display">Open files from Terminal.</h2>
+          <p class="mt-5 text-lg text-muted">Pith comes with a <code class="font-mono text-[0.9em] text-ink">pith</code> command, which Homebrew puts on your path. Files that don’t exist yet open empty and are created when you save.</p>
+          <dl class="mt-8 divide-y divide-line border-y border-line">
+            <div class="grid gap-1 py-3 sm:grid-cols-[10.5rem_1fr]"><dt class="font-mono text-sm text-ink">file:line:column</dt><dd class="text-muted">Open at a position</dd></div>
+            <div class="grid gap-1 py-3 sm:grid-cols-[10.5rem_1fr]"><dt class="font-mono text-sm text-ink">--find text</dt><dd class="text-muted">Select the first match</dd></div>
+            <div class="grid gap-1 py-3 sm:grid-cols-[10.5rem_1fr]"><dt class="font-mono text-sm text-ink">--encoding name</dt><dd class="text-muted">Read and save in an encoding</dd></div>
+            <div class="grid gap-1 py-3 sm:grid-cols-[10.5rem_1fr]"><dt class="font-mono text-sm text-ink">--lf, --crlf, --cr</dt><dd class="text-muted">Convert the line endings</dd></div>
+            <div class="grid gap-1 py-3 sm:grid-cols-[10.5rem_1fr]"><dt class="font-mono text-sm text-ink">--syntax name</dt><dd class="text-muted">Colour as a language</dd></div>
+            <div class="grid gap-1 py-3 sm:grid-cols-[10.5rem_1fr]"><dt class="font-mono text-sm text-ink">--wait</dt><dd class="text-muted">Return when the documents close</dd></div>
+          </dl>
+          <p class="mt-4 text-muted"><code class="font-mono text-[0.9em] text-ink">pith --help</code> lists the rest.</p>
+        </div>
+        <div class="space-y-10 lg:pt-3 [&>*]:min-w-0">
+          <div class="term overflow-hidden rounded-2xl bg-term text-term-ink shadow-window dark:shadow-window-dark">
+            <div class="flex items-center gap-2 border-b border-white/10 px-4 py-3" aria-hidden="true">
+              <span class="h-3 w-3 rounded-full bg-white/20"></span><span class="h-3 w-3 rounded-full bg-white/20"></span><span class="h-3 w-3 rounded-full bg-white/20"></span>
+            </div>
+            <pre class="overflow-x-auto p-5 font-mono text-sm leading-8" tabindex="0" aria-label="Examples of the pith command"><code><span class="cmd">pith notes.txt</span>
+<span class="cmd">pith src/main.c:120:5</span>
+<span class="cmd">pith --find TODO app.js</span>
+<span class="cmd">pith -e windows-1251 old.txt</span>
+<span class="cmd">git log | pith</span></code></pre>
+          </div>
+          <div>
+            <h3 class="text-xl font-semibold tracking-tight">Make Pith Git’s editor</h3>
+            <p class="mt-1 text-muted">Commit messages open in Pith, and Git carries on when you close the window.</p>
+            <div class="term mt-4 overflow-hidden rounded-2xl bg-term text-term-ink shadow-window dark:shadow-window-dark">
+              <pre data-copy class="overflow-x-auto p-5 font-mono text-sm leading-7" tabindex="0" aria-label="Command to make Pith Git's editor"><code><span class="cmd">git config --global core.editor "pith --wait"</span></code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" aria-labelledby="how-title" class="bg-surface">
+      <div class="mx-auto grid max-w-6xl gap-12 px-5 py-24 sm:px-8 sm:py-32 lg:grid-cols-[1fr_2fr] [&>*]:min-w-0">
+        <div>
+          <div class="lg:sticky lg:top-10">
+            <h2 id="how-title" class="text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-[1.02] tracking-display">How it works.</h2>
+            <p class="mt-5 text-lg text-muted">Straight answers to the questions people ask first.</p>
+          </div>
+        </div>
+        <div class="divide-y divide-line border-y border-line">
+          <div data-faq class="py-7">
+            <h3 class="text-xl font-semibold tracking-tight">Does Pith save automatically?</h3>
+            <div class="mt-3 space-y-3 text-muted">
               <p>Yes. Like TextEdit, Pith saves as you work, so quitting or a crash never loses edits, and File&nbsp;&gt; Revert To brings back earlier versions.
                 To save only when you press ⌘S, turn off <em>Save changes automatically</em> in Settings&nbsp;&gt; Files.</p>
             </div>
           </div>
-          <div data-faq>
-            <h3 class="text-xl font-semibold">Will Pith change my file's encoding or line endings?</h3>
-            <div class="mt-2 space-y-3 text-muted">
-              <p>No. Pith detects both when a file opens and writes them back the same way, so a file you open and don't edit is never altered.
-                If you type a character the file's encoding can't hold, Pith asks before saving it as UTF-8 instead of quietly losing it.
+          <div data-faq class="py-7">
+            <h3 class="text-xl font-semibold tracking-tight">Will Pith change my file’s encoding or line endings?</h3>
+            <div class="mt-3 space-y-3 text-muted">
+              <p>No. Pith detects both when a file opens and writes them back the same way, so a file you open and don’t edit is never altered.
+                If you type a character the file’s encoding can’t hold, Pith asks before saving it as UTF-8 instead of quietly losing it.
                 Converting is always on purpose, from the Format menu, and can be undone.</p>
             </div>
           </div>
-          <div data-faq>
-            <h3 class="text-xl font-semibold">Can a file carry its own settings?</h3>
-            <div class="mt-2 space-y-3 text-muted">
+          <div data-faq class="py-7">
+            <h3 class="text-xl font-semibold tracking-tight">Can a file carry its own settings?</h3>
+            <div class="mt-3 space-y-3 text-muted">
               <p>Yes, in the Emacs style Notepad2 also read. A line like this near the start or end of a file sets the tab width, indentation and language for that file alone:</p>
-              <pre class="overflow-x-auto rounded-xl border border-line bg-canvas p-4 font-mono text-sm text-ink" tabindex="0" aria-label="Example file variables line"><code># -*- tab-width: 8; indent-tabs-mode: t; mode: python -*-</code></pre>
+              <pre class="overflow-x-auto rounded-xl bg-canvas p-4 font-mono text-sm text-ink ring-1 ring-inset ring-line" tabindex="0" aria-label="Example file variables line"><code># -*- tab-width: 8; indent-tabs-mode: t; mode: python -*-</code></pre>
               <p>Settings&nbsp;&gt; Files can turn this off.</p>
             </div>
           </div>
-          <div data-faq>
-            <h3 class="text-xl font-semibold">How do I edit several lines at once?</h3>
-            <div class="mt-2 space-y-3 text-muted">
-              <p>Hold Option and drag to select a column. Whatever you type then goes into every line of it.</p>
-            </div>
-          </div>
-          <div data-faq>
-            <h3 class="text-xl font-semibold">What can the find bar do?</h3>
-            <div class="mt-2 space-y-3 text-muted">
+          <div data-faq class="py-7">
+            <h3 class="text-xl font-semibold tracking-tight">What can the find bar do?</h3>
+            <div class="mt-3 space-y-3 text-muted">
               <p>Press ⌘F to find or ⌥⌘F to replace. The options menu switches on regular expressions, case matching, whole words, start of words and backslash escapes such as <code class="font-mono text-[0.9em]">\t</code>.
-                The bar counts matches as you type, and In&nbsp;Selection replaces only inside the text you've selected.</p>
+                The bar counts matches as you type, and In&nbsp;Selection replaces only inside the text you’ve selected.</p>
             </div>
           </div>
-          <div data-faq>
-            <h3 class="text-xl font-semibold">What if another app changes a file I have open?</h3>
-            <div class="mt-2 space-y-3 text-muted">
-              <p>Pith reloads it, unless you have edits it hasn't saved yet, which it never throws away. Settings&nbsp;&gt; Files can ask first, or keep your version instead.</p>
+          <div data-faq class="py-7">
+            <h3 class="text-xl font-semibold tracking-tight">What if another app changes a file I have open?</h3>
+            <div class="mt-3 space-y-3 text-muted">
+              <p>Pith reloads it, unless you have edits it hasn’t saved yet, which it never throws away. Settings&nbsp;&gt; Files can ask first, or keep your version instead.</p>
             </div>
           </div>
-          <div data-faq>
-            <h3 class="text-xl font-semibold">Does Pith collect any data?</h3>
-            <div class="mt-2 space-y-3 text-muted">
+          <div data-faq class="py-7">
+            <h3 class="text-xl font-semibold tracking-tight">Does Pith collect any data?</h3>
+            <div class="mt-3 space-y-3 text-muted">
               <p>No. There are no accounts, analytics or update checks. Pith contains no networking code at all.</p>
             </div>
           </div>
-          <div data-faq>
-            <h3 class="text-xl font-semibold">Which Macs does it run on?</h3>
-            <div class="mt-2 space-y-3 text-muted">
+          <div data-faq class="py-7">
+            <h3 class="text-xl font-semibold tracking-tight">Which Macs does it run on?</h3>
+            <div class="mt-3 space-y-3 text-muted">
               <p>Any Mac with macOS 14 Sonoma or later, with Apple silicon or an Intel processor.</p>
             </div>
           </div>
         </div>
-        <figure class="mt-14">
-          <pith-picture name="find" w="840" h="600" class="mx-auto w-full max-w-4xl rounded-xl ring-1 ring-line shadow-xl shadow-black/5 dark:shadow-black/40"
-            alt="Pith's find bar above a Python file, searching for “area” with “size” as the replacement. It reads 1 of 3, with Replace, All and In Selection buttons, and the three matches are highlighted in the text."></pith-picture>
-          <figcaption class="mx-auto mt-4 max-w-prose text-center text-muted">The find bar, replacing “area” with “size”: three matches, with spaces and tabs shown.</figcaption>
-        </figure>
       </div>
     </section>
 
-    <section id="shortcuts" aria-labelledby="shortcuts-title" class="mx-auto max-w-6xl scroll-mt-6 px-5 py-16 sm:px-8 sm:py-24">
-      <h2 id="shortcuts-title" class="text-3xl font-bold tracking-tight sm:text-4xl">Shortcuts worth learning</h2>
-      <p class="mt-4 max-w-prose text-lg text-muted">Mac conventions first. Commands without a shortcut can be given one in System Settings&nbsp;&gt; Keyboard&nbsp;&gt; Keyboard Shortcuts&nbsp;&gt; App Shortcuts.</p>
-      <div class="relative mt-10 overflow-x-auto rounded-2xl border border-line" role="region" aria-labelledby="shortcuts-caption" tabindex="0">
-        <table class="w-full text-left">
-          <caption id="shortcuts-caption" class="sr-only">Keyboard shortcuts in Pith</caption>
-          <thead class="bg-surface text-sm text-muted">
-            <tr><th scope="col" class="px-5 py-3 font-semibold">Action</th><th scope="col" class="px-5 py-3 font-semibold">Shortcut</th></tr>
-          </thead>
-          <tbody class="divide-y divide-line">
-            <tr><th scope="row" class="px-5 py-3 font-normal">Find, or find and replace</th><td class="px-5 py-3"><pith-keys>⌘F</pith-keys>, <pith-keys>⌥⌘F</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Find next, find previous</th><td class="px-5 py-3"><pith-keys>⌘G</pith-keys>, <pith-keys>⇧⌘G</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Search for the selected text</th><td class="px-5 py-3"><pith-keys>⌘E</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Go to line, or line:column</th><td class="px-5 py-3"><pith-keys>⌘L</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Toggle comment</th><td class="px-5 py-3"><pith-keys>⌘/</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Duplicate line, delete line</th><td class="px-5 py-3"><pith-keys>⌘D</pith-keys>, <pith-keys>⇧⌘K</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Move line up, move line down</th><td class="px-5 py-3"><pith-keys>⌥⌘[</pith-keys>, <pith-keys>⌥⌘]</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Join lines</th><td class="px-5 py-3"><pith-keys>⌥⌘J</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Select line</th><td class="px-5 py-3"><pith-keys>⇧⌘L</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Go to matching bracket</th><td class="px-5 py-3"><pith-keys>⌃⌘B</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Uppercase, lowercase</th><td class="px-5 py-3"><pith-keys>⌃⌘U</pith-keys>, <pith-keys>⌃⌘L</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Wrap lines</th><td class="px-5 py-3"><pith-keys>⌥⌘L</pith-keys></td></tr>
-            <tr><th scope="row" class="px-5 py-3 font-normal">Show spaces and tabs</th><td class="px-5 py-3"><pith-keys>⇧⌘I</pith-keys></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="command" aria-labelledby="command-title" class="scroll-mt-6 border-t border-line bg-surface">
-      <div class="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
-        <h2 id="command-title" class="text-3xl font-bold tracking-tight sm:text-4xl">Open files from Terminal</h2>
-        <p class="mt-4 max-w-prose text-lg text-muted">Pith comes with a <code class="font-mono text-[0.9em] text-ink">pith</code> command, which Homebrew puts on your path. Files that don't exist yet open empty and are created when you save.</p>
-        <div class="mt-10 grid gap-10 lg:grid-cols-2 [&>*]:min-w-0">
-          <div>
-            <h3 class="text-xl font-semibold">Examples</h3>
-            <pre data-copy class="mt-4 overflow-x-auto rounded-xl border border-line bg-canvas p-4 font-mono text-sm leading-7" tabindex="0" aria-label="Examples of the pith command"><code>pith notes.txt
-pith src/main.c:120:5
-pith --find TODO app.js
-pith -e windows-1251 old.txt
-git log | pith</code></pre>
-            <p class="mt-6 text-muted">To make Pith Git's editor, so commit messages open in it:</p>
-            <pre data-copy class="mt-3 overflow-x-auto rounded-xl border border-line bg-canvas p-4 font-mono text-sm" tabindex="0" aria-label="Command to make Pith Git's editor"><code>git config --global core.editor "pith --wait"</code></pre>
-          </div>
-          <div>
-            <h3 class="text-xl font-semibold">Options</h3>
-            <dl class="mt-4 divide-y divide-line rounded-xl border border-line bg-canvas">
-              <div class="grid gap-1 p-4 sm:grid-cols-[11rem_1fr]"><dt class="font-mono text-sm text-ink">file:line:column</dt><dd class="text-muted">Open at a position; the column is optional</dd></div>
-              <div class="grid gap-1 p-4 sm:grid-cols-[11rem_1fr]"><dt class="font-mono text-sm text-ink">--find text</dt><dd class="text-muted">Select the first match</dd></div>
-              <div class="grid gap-1 p-4 sm:grid-cols-[11rem_1fr]"><dt class="font-mono text-sm text-ink">--encoding name</dt><dd class="text-muted">Read and save as an encoding, such as <span class="font-mono text-sm">shift_jis</span></dd></div>
-              <div class="grid gap-1 p-4 sm:grid-cols-[11rem_1fr]"><dt class="font-mono text-sm text-ink">--lf, --crlf, --cr</dt><dd class="text-muted">Convert the line endings</dd></div>
-              <div class="grid gap-1 p-4 sm:grid-cols-[11rem_1fr]"><dt class="font-mono text-sm text-ink">--syntax name</dt><dd class="text-muted">Colour as a language, such as <span class="font-mono text-sm">python</span></dd></div>
-              <div class="grid gap-1 p-4 sm:grid-cols-[11rem_1fr]"><dt class="font-mono text-sm text-ink">--new, --clipboard</dt><dd class="text-muted">A new document, empty or holding the clipboard</dd></div>
-              <div class="grid gap-1 p-4 sm:grid-cols-[11rem_1fr]"><dt class="font-mono text-sm text-ink">--wait</dt><dd class="text-muted">Return only when the documents close</dd></div>
-            </dl>
-            <p class="mt-4 text-muted"><code class="font-mono text-[0.9em] text-ink">pith --help</code> lists the rest.</p>
-          </div>
+    <section id="notepad2" aria-labelledby="notepad2-title" class="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
+      <h2 id="notepad2-title" class="text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-[1.02] tracking-display">Made for Notepad2 fans.</h2>
+      <p class="mt-8 max-w-4xl text-2xl font-medium leading-snug tracking-tight sm:text-3xl">
+        <a class="text-link underline decoration-2 underline-offset-4 hover:no-underline" href="https://www.flos-freeware.ch">Notepad2</a>, by Florian Balmer, was the small, quick editor many of us lived in on Windows.
+        <span class="text-muted">Pith brings its whole feature set to the Mac, with Mac shortcuts in place of Windows ones.</span>
+      </p>
+      <div class="mt-14 grid gap-10 lg:grid-cols-3 [&>*]:min-w-0">
+        <div class="space-y-5 text-muted">
+          <p>Pith is written from scratch in Swift. Keyword lists and the behaviour of many commands are ported from Notepad2’s source, under its BSD licence, and credited in the app.</p>
+          <p><a href="/parity/" class="inline-flex min-h-12 items-center gap-2 rounded-full px-6 font-semibold text-ink ring-1 ring-inset ring-edge transition-colors hover:bg-ink/5 active:bg-ink/10">Every command, mapped <span aria-hidden="true">→</span></a></p>
+        </div>
+        <div>
+          <h3 class="font-semibold">Languages kept from Notepad2</h3>
+          <p class="mt-2 text-muted">HTML, XML, CSS, JavaScript, JSON, C and C++, C#, Java, Python, PHP, SQL, Perl, PowerShell, batch files, makefiles, diffs, Apache config, config and INI files.</p>
+        </div>
+        <div>
+          <h3 class="font-semibold">Languages added for today</h3>
+          <p class="mt-2 text-muted">TypeScript, Swift, Go, Rust, Kotlin, Dart, Ruby, Lua, shell scripts, Markdown, YAML, TOML, SCSS and Less, Dockerfile, Terraform.</p>
         </div>
       </div>
     </section>
 
-    <section id="notepad2" aria-labelledby="notepad2-title" class="mx-auto max-w-6xl scroll-mt-6 px-5 py-16 sm:px-8 sm:py-24">
-      <h2 id="notepad2-title" class="text-3xl font-bold tracking-tight sm:text-4xl">Made for Notepad2 fans</h2>
-      <div class="mt-6 grid gap-10 lg:grid-cols-[3fr_2fr]">
-        <div class="max-w-prose space-y-4 text-lg text-muted">
-          <p><a class="text-link underline underline-offset-2 hover:no-underline" href="https://www.flos-freeware.ch">Notepad2</a>, by Florian Balmer, was the small, quick editor many people lived in on Windows.
-            Pith brings its feature set to the Mac: every line, block and convert command, its find options, encodings, file variables and command-line switches, with Mac shortcuts in place of Windows ones.</p>
-          <p>Pith is written from scratch in Swift. Keyword lists and the behaviour of many commands are ported from Notepad2's source, under its BSD licence, and credited in the app.</p>
-          <p><a href="/parity/" class="inline-flex min-h-12 items-center rounded-xl border border-edge px-6 text-base font-semibold text-ink no-underline transition-colors hover:bg-surface active:bg-line">See every Notepad2 command, mapped</a></p>
-        </div>
-        <div class="space-y-6">
-          <div>
-            <h3 class="font-semibold">Languages kept from Notepad2</h3>
-            <p class="mt-1 text-muted">HTML, XML, CSS, JavaScript, JSON, C and C++, C#, Java, Python, PHP, SQL, Perl, PowerShell, batch files, makefiles, diffs, Apache config, config and INI files.</p>
-          </div>
-          <div>
-            <h3 class="font-semibold">Languages added for today</h3>
-            <p class="mt-1 text-muted">TypeScript, Swift, Go, Rust, Kotlin, Dart, Ruby, Lua, shell scripts, Markdown, YAML, TOML, SCSS and Less, Dockerfile, Terraform.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="install" aria-labelledby="install-title" class="scroll-mt-6 border-t border-line bg-surface">
-      <div class="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
-        <h2 id="install-title" class="text-3xl font-bold tracking-tight sm:text-4xl">Install</h2>
-        <p class="mt-4 max-w-prose text-lg text-muted">Pith needs macOS 14 Sonoma or later. Homebrew builds it on your Mac, so there is no download for Gatekeeper to question.</p>
+    <section id="install" aria-labelledby="install-title" class="mx-auto max-w-6xl px-3 pb-16 sm:px-8 sm:pb-24">
+      <div class="rounded-[2rem] bg-surface px-5 py-16 ring-1 ring-inset ring-line sm:px-12 sm:py-20">
+        <h2 id="install-title" class="text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-[1.02] tracking-display">Get Pith.</h2>
+        <p class="mt-5 max-w-prose text-lg text-muted">Free, for macOS 14 Sonoma or later. Homebrew builds it on your Mac, so there’s no download for Gatekeeper to question.</p>
         <!-- TODO(needs-you): these commands work once the GitHub repo is public and v0.2.0 is tagged, with its checksum in Formula/pith.rb. -->
-        <div class="mt-10 grid gap-10 lg:grid-cols-2 [&>*]:min-w-0">
+        <div class="mt-12 grid gap-10 lg:grid-cols-2 [&>*]:min-w-0">
           <div>
-            <h3 class="text-xl font-semibold">With Homebrew</h3>
-            <pre data-copy class="mt-4 overflow-x-auto rounded-xl border border-line bg-canvas p-4 font-mono text-sm leading-7" tabindex="0" aria-label="Homebrew install commands"><code>brew tap codeuncodeco/pith https://github.com/codeuncodeco/pith
-brew install codeuncodeco/pith/pith</code></pre>
-            <p class="mt-6 text-muted">This also installs the <code class="font-mono text-[0.9em] text-ink">pith</code> command. To add the app to your Applications folder:</p>
-            <pre data-copy class="mt-3 overflow-x-auto rounded-xl border border-line bg-canvas p-4 font-mono text-sm" tabindex="0" aria-label="Command to add Pith to Applications"><code>ln -sf "$(brew --prefix)/opt/pith/Pith.app" /Applications/Pith.app</code></pre>
+            <h3 class="text-xl font-semibold tracking-tight">With Homebrew</h3>
+            <div class="term mt-4 overflow-hidden rounded-2xl bg-term text-term-ink shadow-window dark:shadow-window-dark">
+              <pre data-copy class="overflow-x-auto p-5 font-mono text-sm leading-8" tabindex="0" aria-label="Homebrew install commands"><code><span class="cmd">brew tap codeuncodeco/pith https://github.com/codeuncodeco/pith</span>
+<span class="cmd">brew install codeuncodeco/pith/pith</span></code></pre>
+            </div>
+            <p class="mt-6 text-muted">This also installs the <code class="font-mono text-[0.9em] text-ink">pith</code> command. To put the app in your Applications folder:</p>
+            <div class="term mt-3 overflow-hidden rounded-2xl bg-term text-term-ink shadow-window dark:shadow-window-dark">
+              <pre data-copy class="overflow-x-auto p-5 font-mono text-sm leading-7" tabindex="0" aria-label="Command to add Pith to Applications"><code><span class="cmd">ln -sf "$(brew --prefix)/opt/pith/Pith.app" /Applications/Pith.app</span></code></pre>
+            </div>
           </div>
           <div>
-            <h3 class="text-xl font-semibold">From source</h3>
-            <p class="mt-4 text-muted">You need Apple's Command Line Tools (<code class="font-mono text-[0.9em] text-ink">xcode-select --install</code>), not Xcode.</p>
-            <pre data-copy class="mt-3 overflow-x-auto rounded-xl border border-line bg-canvas p-4 font-mono text-sm leading-7" tabindex="0" aria-label="Commands to build Pith from source"><code>git clone https://github.com/codeuncodeco/pith.git
-cd pith
-Scripts/bundle.sh
-open dist/Pith.app</code></pre>
+            <h3 class="text-xl font-semibold tracking-tight">From source</h3>
+            <div class="term mt-4 overflow-hidden rounded-2xl bg-term text-term-ink shadow-window dark:shadow-window-dark">
+              <pre data-copy class="overflow-x-auto p-5 font-mono text-sm leading-8" tabindex="0" aria-label="Commands to build Pith from source"><code><span class="cmd">git clone https://github.com/codeuncodeco/pith.git</span>
+<span class="cmd">cd pith</span>
+<span class="cmd">Scripts/bundle.sh</span>
+<span class="cmd">open dist/Pith.app</span></code></pre>
+            </div>
+            <p class="mt-6 text-muted">You need Apple’s Command Line Tools (<code class="font-mono text-[0.9em] text-ink">xcode-select --install</code>), not Xcode.</p>
           </div>
         </div>
       </div>

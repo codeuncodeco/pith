@@ -27,25 +27,22 @@ PAGES = [
          title='Pith · A small, fast text editor for the Mac',
          og_title='A small, fast text editor for the Mac',
          description='Pith is a free, open-source native Mac text editor. It opens a 10 MB file in 0.2 seconds, colours 33 languages and does everything Notepad2 did.',
-         kicker='Free and open source for macOS',
          section='Pith'),
     dict(slug='parity', path='/parity/', source='docs/parity.md',
          title='Every Notepad2 command, mapped to Pith',
          og_title='Every Notepad2 command, mapped to Pith',
          description='Each Notepad2 4.2.25 menu command and command-line switch, where to find it in Pith for Mac, or why it was left out.',
-         kicker='Notepad2 parity list',
          section='Notepad2 parity'),
     dict(slug='sitemap', path='/sitemap/', source=None,
          title='Sitemap · Pith',
          og_title='Sitemap',
          description='Every page on the Pith website, with a line about each.',
-         kicker='Pith website',
          section='Sitemap'),
 ]
 NOT_FOUND = dict(slug='404', path='/404.html', source='site-src/pages/404.html',
                  title='Page not found · Pith', description='This page does not exist on the Pith website.')
 
-NAV = [('Features', '/#features'), ('How it works', '/#how'), ('Terminal', '/#command'),
+NAV = [('Features', '/#features'), ('Terminal', '/#command'), ('How it works', '/#how'),
        ('Notepad2', '/parity/'), ('Install', '/#install')]
 
 KEY_NAMES = {'⌘': 'Command', '⌥': 'Option', '⇧': 'Shift', '⌃': 'Control', '[': 'left bracket',
@@ -54,11 +51,9 @@ KEY_NAMES = {'⌘': 'Command', '⌥': 'Option', '⇧': 'Shift', '⌃': 'Control'
              '→': 'right arrow', '⇥': 'Tab', '↩': 'Return', '⎋': 'Escape', '⌫': 'Delete'}
 
 # Screenshots: name -> 1x display width. Each gets 1x and 2x in AVIF, WebP and JPEG.
-SHOTS = {'html': 840, 'find': 840, 'guides': 560}
+SHOTS = {'html': 840}
 SHOT_SIZES = {
     'html': '(min-width: 60rem) 56rem, calc(100vw - 2.5rem)',
-    'find': '(min-width: 60rem) 56rem, calc(100vw - 2.5rem)',
-    'guides': '(min-width: 48rem) 36rem, calc(100vw - 2.5rem)',
 }
 
 
@@ -96,11 +91,33 @@ def human_date(iso):
 # Small HTML helpers
 
 def keys(text):
-    """⇧⌘K → a visible <kbd> and a spoken equivalent."""
+    """⇧⌘K → one visible <kbd> per key, and a spoken equivalent."""
     mods = re.match(r'[⌃⌥⇧⌘]*', text).group(0)
     rest = text[len(mods):]
-    spoken = ' '.join([KEY_NAMES[c] for c in mods] + ([KEY_NAMES.get(rest, rest)] if rest else []))
-    return f'<kbd aria-hidden="true">{html.escape(text)}</kbd><span class="sr-only">{html.escape(spoken)}</span>'
+    caps = list(mods) + ([rest] if rest else [])
+    spoken = ' '.join(KEY_NAMES.get(c, c) for c in caps)
+    visible = ''.join(f'<kbd>{html.escape(c)}</kbd>' for c in caps)
+    return (f'<span class="inline-flex gap-1 align-middle" aria-hidden="true">{visible}</span>'
+            f'<span class="sr-only">{html.escape(spoken)}</span>')
+
+
+# Demo videos, made by Scripts/make-demos.sh. Each has a light and a dark
+# recording; CSS shows the one for the current scheme and app.js plays it.
+DEMO_LABELS = {'code': 'Typing HTML in Pith', 'lines': 'Sorting and moving lines in Pith',
+               'columns': 'Typing on several lines at once in Pith', 'find': 'Find and replace with a regular expression in Pith'}
+
+
+def demo(name, caption, cls, eager):
+    cap_id = f'demo-{name}-caption'
+    videos = ''.join(
+        f'<video data-scheme="{scheme}" width="1520" height="952" muted loop playsinline controls preload="none" '
+        f'poster="/media/{name}-{scheme}.webp" aria-label="{html.escape(DEMO_LABELS[name])}, a silent demo" aria-describedby="{cap_id}">'
+        f'<source src="/media/{name}-{scheme}.mp4" type="video/mp4"></video>'
+        for scheme in ('light', 'dark'))
+    return (f'<figure class="{cls}"{" data-eager" if eager else ""}>'
+            f'<div class="demo-frame shadow-window dark:shadow-window-dark" data-demo>{videos}</div>'
+            f'<figcaption class="mt-4 flex items-start gap-4"><span data-demo-control class="empty:hidden"></span>'
+            f'<span id="{cap_id}" class="max-w-prose pt-0.5 text-[0.95rem] text-muted">{caption}</span></figcaption></figure>')
 
 
 def picture(name, w, h, alt, cls, eager):
@@ -126,6 +143,10 @@ def expand_components(body):
         eager = re.search(r'\beager\b', m.group(1)) is not None
         return picture(attrs['name'], int(attrs['w']), int(attrs['h']), html.unescape(attrs['alt']), attrs.get('class', ''), eager)
     body = re.sub(r'<pith-picture\s(.*?)></pith-picture>', pic, body, flags=re.S)
+    def dem(m):
+        attrs = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+        return demo(re.search(r'name="(\w+)"', m.group(1)).group(1), m.group(2), attrs.get('class', ''), re.search(r'\beager\b', m.group(1)) is not None)
+    body = re.sub(r'<pith-demo\s(.*?)>(.*?)</pith-demo>', dem, body, flags=re.S)
     body = re.sub(r'<pith-keys>(.*?)</pith-keys>', lambda m: keys(m.group(1)), body)
     return body
 
@@ -144,7 +165,7 @@ def meta_html(page):
         return '  <meta name="robots" content="noindex">'
     url = ORIGIN + page['path']
     image = f"{ORIGIN}/og/{page['slug']}.png"
-    alt = f"Pith share card: {page['kicker']}. {page['og_title']}. Beside it, a Pith window editing an HTML file."
+    alt = f"Pith share card: {page['og_title']}. Beside it, a Pith window editing an HTML file."
     e = html.escape
     return '\n'.join([
         f'  <link rel="canonical" href="{url}">',
@@ -208,6 +229,15 @@ def jsonld_html(page, body):
     return '  <script type="application/ld+json">\n' + data.replace('</', '<\\/') + '\n  </script>'
 
 
+def preload_html(body):
+    """The first demo's poster is the biggest thing in view on arrival, so fetch it early."""
+    m = re.search(r'<figure[^>]*data-eager.*?poster="(/media/[\w-]+)-light\.webp"', body, flags=re.S)
+    if not m:
+        return ''
+    return '\n'.join(f'  <link rel="preload" as="image" href="{m.group(1)}-{s}.webp" type="image/webp" media="(prefers-color-scheme: {s})" fetchpriority="high">'
+                     for s in ('light', 'dark'))
+
+
 def render(page, body):
     layout = read('site-src/layout.html')
     body = expand_components(body)
@@ -215,7 +245,7 @@ def render(page, body):
         'title': html.escape(page['title']), 'description': html.escape(page['description']),
         'meta': meta_html(page), 'jsonld': jsonld_html(page, body), 'nav': nav_html(page['path']),
         'main': body, 'updated_iso': page['updated'], 'updated_text': human_date(page['updated']),
-        'vue_version': VUE_VERSION, 'vue_sri': VUE_SRI,
+        'vue_version': VUE_VERSION, 'vue_sri': VUE_SRI, 'preload': preload_html(body),
     }
     return re.sub(r'\{\{(\w+)\}\}', lambda m: values[m.group(1)], layout)
 
@@ -408,6 +438,9 @@ def headers():
 /og/*
   Cache-Control: public, max-age=604800
 
+/media/*
+  Cache-Control: public, max-age=604800
+
 /assets/*
   Cache-Control: public, max-age=3600
 
@@ -528,7 +561,7 @@ def build_images():
 
     os.makedirs(os.path.join(OUT, 'og'), exist_ok=True)
     for page in PAGES:
-        query = urllib.parse.urlencode({'title': page['og_title'], 'kicker': page['kicker']})
+        query = urllib.parse.urlencode({'title': page['og_title']})
         chrome_shot('file://' + os.path.join(SRC, 'og-card.html') + '?' + query,
                     os.path.join(OUT, 'og', page['slug'] + '.png'), 1200, 630)
 

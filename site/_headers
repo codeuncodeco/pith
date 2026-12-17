@@ -2,7 +2,7 @@
 # TODO(needs-you): once HTTPS on pith.codeuncode.com is confirmed stable, add
 # Strict-Transport-Security: max-age=31536000 below, or turn on HSTS for the zone in Cloudflare.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.tailwindcss.com https://cdn.jsdelivr.net 'sha256-jEKeIZhl4a389+P5khwn9QmdZoDUXNSlnXFcMMiAgKE=' 'sha256-qAuljqPwdMkW3lJ8KM2dLlomVdFsH++wA0zkp+sHjEE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.tailwindcss.com https://cdn.jsdelivr.net 'sha256-jEKeIZhl4a389+P5khwn9QmdZoDUXNSlnXFcMMiAgKE=' 'sha256-yFrLayTU2Nhg5jah6VxhV5AG6FGHhx0YeWg6kNadljY='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
@@ -13,6 +13,9 @@
   Cache-Control: public, max-age=604800
 
 /og/*
+  Cache-Control: public, max-age=604800
+
+/media/*
   Cache-Control: public, max-age=604800
 
 /assets/*

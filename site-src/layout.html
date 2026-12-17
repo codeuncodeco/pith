@@ -7,9 +7,10 @@
   <title>{{title}}</title>
   <meta name="description" content="{{description}}">
 {{meta}}
+{{preload}}
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#161719" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f4f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -34,12 +35,20 @@
             accent: 'rgb(var(--accent) / <alpha-value>)',
             link: 'rgb(var(--link) / <alpha-value>)',
             'on-link': 'rgb(var(--on-link) / <alpha-value>)',
+            term: 'rgb(var(--term) / <alpha-value>)',
+            'term-ink': 'rgb(var(--term-ink) / <alpha-value>)',
+            'term-muted': 'rgb(var(--term-muted) / <alpha-value>)',
           },
           fontFamily: {
             sans: ['system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
             mono: ['ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', 'monospace'],
           },
           maxWidth: { prose: '68ch' },
+          letterSpacing: { display: '-0.035em' },
+          boxShadow: {
+            window: '0 0 0 1px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.04), 0 24px 48px -12px rgb(0 0 0 / 0.18)',
+            'window-dark': '0 0 0 1px rgb(255 255 255 / 0.09), 0 24px 60px -12px rgb(0 0 0 / 0.7)',
+          },
         },
       },
     };
@@ -51,11 +60,11 @@
 <body class="bg-canvas text-ink font-sans antialiased leading-relaxed">
   <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-link focus:px-4 focus:py-3 focus:text-on-link">Skip to main content</a>
 
-  <header class="border-b border-line" data-site-header>
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-5 py-4 sm:px-8">
-      <a href="/" class="flex min-h-11 items-center gap-3 rounded-lg font-semibold tracking-tight text-ink" aria-label="Pith, home">
-        <img src="/icon-192.png" width="36" height="36" alt="" class="h-9 w-9">
-        <span class="text-lg">Pith</span>
+  <header data-site-header>
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-1 px-5 py-4 sm:px-8">
+      <a href="/" class="-ml-1 flex min-h-11 items-center gap-2.5 rounded-lg pl-1 pr-2 text-ink" aria-label="Pith, home">
+        <img src="/icon-192.png" width="32" height="32" alt="" class="h-8 w-8">
+        <span class="text-lg font-semibold tracking-tight">Pith</span>
       </a>
       <nav aria-label="Main">
         <ul class="-mx-3 flex flex-wrap items-center text-[0.95rem]">
@@ -69,8 +78,8 @@
 {{main}}
   </main>
 
-  <footer class="border-t border-line bg-surface" data-site-footer>
-    <div class="mx-auto grid max-w-6xl gap-8 px-5 py-12 text-[0.95rem] text-muted sm:px-8 md:grid-cols-[2fr_1fr_1fr]">
+  <footer class="mt-8" data-site-footer>
+    <div class="mx-auto grid max-w-6xl gap-8 border-t border-line px-5 py-12 text-[0.95rem] text-muted sm:px-8 md:grid-cols-[2fr_1fr_1fr]">
       <div class="max-w-prose space-y-3">
         <p><strong class="font-semibold text-ink">Pith</strong> is free and open source under the
           <a class="text-link underline underline-offset-2 hover:no-underline" href="https://github.com/codeuncodeco/pith/blob/main/LICENSE" rel="license">BSD 3-Clause licence</a>.</p>
@@ -79,7 +88,7 @@
         <p>Page last updated <time datetime="{{updated_iso}}">{{updated_text}}</time>.</p>
       </div>
       <nav aria-label="Project">
-        <h2 class="mb-2 text-sm font-semibold uppercase tracking-wider text-ink">Project</h2>
+        <h2 class="mb-2 text-sm font-semibold text-ink">Project</h2>
         <ul class="space-y-1">
           <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="https://github.com/codeuncodeco/pith">Source code on GitHub</a></li>
           <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="https://github.com/codeuncodeco/pith/issues">Report a problem</a></li>
@@ -87,7 +96,7 @@
         </ul>
       </nav>
       <nav aria-label="Site">
-        <h2 class="mb-2 text-sm font-semibold uppercase tracking-wider text-ink">Site</h2>
+        <h2 class="mb-2 text-sm font-semibold text-ink">Site</h2>
         <ul class="space-y-1">
           <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="/sitemap/">Sitemap</a></li>
           <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="https://codeuncode.com/">Made by codeuncode</a></li>

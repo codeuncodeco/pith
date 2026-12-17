@@ -1,42 +1,49 @@
-/* Design tokens for Pith's site, taken from the app's icon and editor palette.
-   Tailwind reads these through tailwind.config; fallback.css and sitemap.css use them too.
-   Channels are space-separated RGB so Tailwind can add opacity. */
+/* Design tokens for Pith's site. Tailwind reads these through tailwind.config;
+   fallback.css and sitemap.css use them too. Channels are space-separated RGB
+   so Tailwind can add opacity. Contrast is against canvas, then surface. */
 :root {
   color-scheme: light dark;
-  --canvas: 255 255 255;   /* #ffffff, the editor background */
-  --surface: 245 246 248;  /* #f5f6f8 */
-  --ink: 36 38 43;         /* #24262b, the editor text: 15.1:1 on canvas */
-  --muted: 90 96 106;      /* #5a606a: 6.3:1 on canvas, 5.9:1 on surface */
-  --line: 228 230 234;     /* #e4e6ea, decorative rules only */
-  --edge: 138 145 156;     /* #8a919c, control borders: 3.2:1 */
-  --accent: 47 111 235;    /* #2f6feb, the icon's blue: focus rings, 4.6:1 */
-  --link: 36 89 179;       /* #2459b3: 6.7:1 on canvas, white on it 6.7:1 */
+  --canvas: 245 244 240;   /* #f5f4f0, warm paper: the editor's white windows sit on it */
+  --surface: 255 255 255;  /* #ffffff */
+  --ink: 27 28 31;         /* #1b1c1f: 15.5:1, 17:1 */
+  --muted: 89 93 100;      /* #595d64: 6:1, 6.6:1 */
+  --line: 226 224 217;     /* #e2e0d9, decorative rules only */
+  --edge: 125 129 136;     /* #7d8188, control borders: 3.4:1 */
+  --accent: 47 111 235;    /* #2f6feb, the icon's blue: focus rings and the caret, 4.2:1 */
+  --link: 31 86 195;       /* #1f56c3: 6:1, 6.6:1 */
   --on-link: 255 255 255;
+  /* The terminal panels stay dark in both schemes. */
+  --term: 20 21 24;        /* #141518 */
+  --term-ink: 232 233 235; /* 15:1 */
+  --term-muted: 154 159 168; /* 6.9:1 */
+  --term-prompt: 127 211 160; /* 10.2:1 */
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --canvas: 22 23 25;     /* #161719 */
-    --surface: 31 32 35;    /* #1f2023 */
-    --ink: 230 231 234;     /* #e6e7ea: 14.5:1 */
-    --muted: 160 166 175;   /* #a0a6af: 7.3:1 */
-    --line: 44 46 51;       /* #2c2e33 */
-    --edge: 107 114 128;    /* #6b7280: 3.7:1 */
-    --accent: 134 174 240;  /* #86aef0: 8:1 */
-    --link: 134 174 240;
-    --on-link: 22 23 25;    /* dark text on the light blue button: 8:1 */
+    --canvas: 14 15 17;     /* #0e0f11 */
+    --surface: 23 24 27;    /* #17181b */
+    --ink: 236 237 239;     /* 16.4:1, 15.2:1 */
+    --muted: 163 168 176;   /* 8:1, 7.4:1 */
+    --line: 38 40 45;       /* #26282d */
+    --edge: 102 108 118;    /* #666c76: 3.6:1 */
+    --accent: 134 174 240;  /* #86aef0: 8.5:1 */
+    --link: 141 180 245;    /* #8db4f5: 9.1:1 */
+    --on-link: 14 15 17;
   }
 }
 
 /* Stronger lines and text for people who ask for more contrast. */
 @media (prefers-contrast: more) {
-  :root { --muted: 52 56 62; --line: 138 145 156; --edge: 70 76 86; }
+  :root { --muted: 52 56 62; --line: 125 129 136; --edge: 60 64 72; }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root { --muted: 214 217 222; --line: 107 114 128; --edge: 170 176 186; }
+  :root { --muted: 214 217 222; --line: 102 108 118; --edge: 170 176 186; }
 }
 
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 1.5rem; }
+body { font-feature-settings: "ss01", "cv11"; text-rendering: optimizeLegibility; }
+::selection { background: rgb(var(--accent) / 0.28); }
 
 /* One visible focus style everywhere, 3:1 or better in both schemes. */
 :focus-visible {
@@ -45,26 +52,65 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   border-radius: 0.5rem;
 }
 
-/* Keyboard keys in the shortcuts table. */
-kbd {
+/* The caret after the headline. It blinks like the editor's, and holds still
+   for people who ask for less motion. */
+.caret {
   display: inline-block;
-  min-width: 1.75rem;
-  padding: 0.1rem 0.45rem;
-  border: 1px solid rgb(var(--edge));
-  border-bottom-width: 2px;
-  border-radius: 0.4rem;
-  background: rgb(var(--canvas));
-  font: 0.9em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  text-align: center;
+  width: 0.08em;
+  height: 0.82em;
+  margin-left: 0.06em;
+  vertical-align: -0.04em;
+  border-radius: 1px;
+  background: rgb(var(--accent));
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Keyboard keys: one cap per key, like the real thing. */
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.45rem;
+  border: 1px solid rgb(var(--line));
+  border-bottom-width: 3px;
+  border-radius: 0.45rem;
+  background: rgb(var(--surface));
+  color: rgb(var(--ink));
+  font: 500 0.95rem/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   white-space: nowrap;
 }
+@media (prefers-contrast: more) { kbd { border-color: rgb(var(--edge)); } }
+
+/* Demos: a video in a window-shaped frame. Only the one for the current
+   colour scheme is shown, and only it is ever loaded. */
+.demo-frame { position: relative; border-radius: 12px; overflow: hidden; background: rgb(var(--surface)); }
+.demo-frame video { display: block; width: 100%; height: auto; aspect-ratio: 1520 / 952; }
+.demo-frame video[data-scheme="dark"] { display: none; }
+@media (prefers-color-scheme: dark) {
+  .demo-frame video[data-scheme="light"] { display: none; }
+  .demo-frame video[data-scheme="dark"] { display: block; }
+}
+.no-js .demo-toggle { display: none; }
+
+/* Command blocks in the dark terminal panels. The prompt is decoration, so
+   it isn't copied or read out. */
+.term pre .cmd::before { content: "$ "; color: rgb(var(--term-prompt)); }
+.term pre .out { color: rgb(var(--term-muted)); }
 
 /* Images show a neutral block while they load, and readable alt text if they fail. */
 picture img { background: rgb(var(--surface)); color: rgb(var(--muted)); font-size: 0.95rem; }
 
 /* Copy buttons exist only when JavaScript runs. */
+/* On small screens the button sits under the command, so it never covers it. */
 .copy-host { position: relative; }
-.copy-button { position: absolute; top: 0.5rem; right: 0.5rem; }
+.copy-host .copy-button { display: flex; margin: 0 0.75rem 0.75rem auto; }
+@media (min-width: 40rem) {
+  .copy-host pre { padding-right: 6.5rem; }
+  .copy-host .copy-button { position: absolute; top: 0.6rem; right: 0.6rem; margin: 0; }
+}
 .no-js .copy-button { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -74,20 +120,24 @@ picture img { background: rgb(var(--surface)); color: rgb(var(--muted)); font-si
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .caret { animation: none; }
 }
 
 /* Windows High Contrast and other forced colour modes: keep real borders and outlines. */
 @media (forced-colors: active) {
-  a[class*="rounded-xl"], .copy-button { border: 1px solid ButtonText; }
+  a[class*="rounded-full"], .copy-button, .demo-toggle { border: 1px solid ButtonText; }
   :focus-visible { outline-color: Highlight; }
-  picture img { border: 1px solid CanvasText; }
+  picture img, .demo-frame, .term { border: 1px solid CanvasText; }
+  .caret { background: CanvasText; forced-color-adjust: none; }
 }
 
 @media print {
-  :root { --canvas: 255 255 255; --surface: 255 255 255; --ink: 0 0 0; --muted: 40 40 40; --line: 200 200 200; }
-  [data-site-header] nav, .copy-button, a[href="#main"] { display: none !important; }
+  :root { --canvas: 255 255 255; --surface: 255 255 255; --ink: 0 0 0; --muted: 40 40 40; --line: 200 200 200;
+          --term: 255 255 255; --term-ink: 0 0 0; --term-muted: 40 40 40; --term-prompt: 0 0 0; }
+  [data-site-header] nav, .copy-button, .demo-toggle, a[href="#main"], .caret { display: none !important; }
   body { font-size: 11pt; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; word-break: break-all; }
-  section, figure, pre, table, li { break-inside: avoid; }
-  picture img { box-shadow: none !important; max-width: 70% !important; }
+  section, figure, pre, li, dl > div { break-inside: avoid; }
+  .term { border: 1px solid #999; }
+  .demo-frame, picture img { box-shadow: none !important; max-width: 70% !important; }
 }

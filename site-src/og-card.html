@@ -4,32 +4,31 @@
 <meta charset="utf-8">
 <title>Share card</title>
 <!-- Rendered by Scripts/build-site.py with headless Chrome at 1200×630.
-     The page's title and kicker arrive in the URL: og-card.html?title=…&kicker=… -->
+     The page's title arrives in the URL: og-card.html?title=… -->
 <style>
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 1200px; height: 630px; overflow: hidden; }
   body {
     position: relative;
-    background: linear-gradient(135deg, #ffffff 0%, #f1f3f7 100%);
-    color: #24262b;
+    background: radial-gradient(70% 80% at 75% 45%, rgba(47, 111, 235, 0.13), transparent 70%), #f5f4f0;
+    color: #1b1c1f;
     font-family: system-ui, -apple-system, "SF Pro Display", sans-serif;
   }
   .copy { position: absolute; left: 72px; top: 64px; width: 560px; height: 502px; display: flex; flex-direction: column; }
-  .brand { display: flex; align-items: center; gap: 20px; font-size: 40px; font-weight: 700; letter-spacing: -0.02em; }
-  .brand img { width: 84px; height: 84px; }
-  .kicker { margin-top: 48px; font-size: 26px; font-weight: 600; color: #2459b3; }
-  h1 { margin-top: 14px; font-size: 58px; line-height: 1.08; font-weight: 800; letter-spacing: -0.03em; }
-  .foot { margin-top: auto; font-size: 24px; color: #5a606a; }
+  .brand { display: flex; align-items: center; gap: 18px; font-size: 38px; font-weight: 600; letter-spacing: -0.02em; }
+  .brand img { width: 76px; height: 76px; }
+  h1 { margin-top: 56px; font-size: 66px; line-height: 1; font-weight: 600; letter-spacing: -0.035em; }
+  h1::after { content: ""; display: inline-block; width: 6px; height: 0.8em; margin-left: 6px; vertical-align: -0.04em; border-radius: 1px; background: #2f6feb; }
+  .foot { margin-top: auto; font: 500 24px ui-monospace, "SF Mono", Menlo, monospace; color: #595d64; }
   .shot {
     position: absolute; left: 680px; top: 92px; width: 700px;
-    border-radius: 18px; box-shadow: 0 30px 70px rgba(20, 30, 50, 0.22), 0 0 0 1px rgba(20, 30, 50, 0.08);
+    border-radius: 14px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 30px 70px -10px rgba(0, 0, 0, 0.25);
   }
 </style>
 </head>
 <body>
   <div class="copy">
     <div class="brand"><img src="icon-1024.png" alt="">Pith</div>
-    <p class="kicker" id="kicker"></p>
     <h1 id="title"></h1>
     <p class="foot">pith.codeuncode.com</p>
   </div>
@@ -37,7 +36,6 @@
   <script>
     var q = new URLSearchParams(location.search);
     document.getElementById('title').textContent = q.get('title') || '';
-    document.getElementById('kicker').textContent = q.get('kicker') || '';
   </script>
 </body>
 </html>

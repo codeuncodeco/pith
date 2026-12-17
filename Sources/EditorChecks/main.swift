@@ -4,7 +4,7 @@ import PithCore
 @testable import PithUI
 
 // Drives real editor windows. Run with:
-//   swift run EditorChecks [--speed file ...] [--snapshots folder]
+//   swift run EditorChecks [--speed file ...] [--snapshots folder] [--demos folder]
 // For meaningful speed figures add: -c release -Xswiftc -enable-testing
 
 var failures = 0, passes = 0
@@ -93,6 +93,12 @@ extension Document {
         guard let f = manager.textLayoutFragment(for: CGPoint(x: 10, y: y)) else { return -1 }
         return editor!.highlighter.index.line(at: content.offset(from: content.documentRange.location, to: f.rangeInElement.location))
     }
+}
+
+// Records the README and website demos instead of running the checks.
+if let i = CommandLine.arguments.firstIndex(of: "--demos"), i + 1 < CommandLine.arguments.count {
+    try recordDemos(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+    exit(0)
 }
 
 func saveSync(_ document: Document, _ operation: NSDocument.SaveOperationType = .saveOperation) -> Error? {

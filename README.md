@@ -3,8 +3,8 @@
 A small, fast, native text editor for the Mac.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
-  <img src="docs/light.png" width="840" alt="Pith showing an HTML file with line numbers, syntax colours and a status bar">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demos/code-dark.gif">
+  <img src="docs/demos/code-light.gif" width="760" alt="Typing HTML in Pith: syntax colours appear as you type, closing tags are added automatically, and ⌘/ comments a line out and back in">
 </picture>
 
 Inspired by [Notepad2](https://www.flos-freeware.ch) by Florian Balmer, the light,
@@ -29,6 +29,31 @@ Everything Notepad2 does, apart from Windows-only parts, the Mac way. See
 - **Mac:** tabs, autosave, Versions, printing, Option-drag to edit columns, VoiceOver,
   dictation and input methods
 - **Terminal:** `pith file:12`, `--find`, `--wait` for Git, and piped input
+
+### In action
+
+**Lines:** sort a block, move a line with ⌥⌘], duplicate with ⌘D, delete with ⇧⌘K.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demos/lines-dark.gif">
+  <img src="docs/demos/lines-light.gif" width="760" alt="Sorting six import lines in Pith, moving one down with Option-Command-right bracket, then duplicating and deleting a line">
+</picture>
+
+**Columns:** Option-drag down a column, then type on every line at once.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demos/columns-dark.gif">
+  <img src="docs/demos/columns-light.gif" width="760" alt="Typing export const once in Pith adds it to the start of five lines, then as const is added before every semicolon">
+</picture>
+
+**Find and replace:** regular expressions with groups, counted and highlighted as you type.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demos/find-dark.gif">
+  <img src="docs/demos/find-light.gif" width="760" alt="Pith finding dates like 2026-01-04 with a regular expression and replacing all six with 04/01/2026">
+</picture>
+
+The demos are recorded from real Pith windows by `Scripts/make-demos.sh`.
 
 Files you don't edit are never altered, and a file is never saved in an encoding that
 would lose characters.
