@@ -33,6 +33,29 @@ app.delegate = delegate
 app.finishLaunching()
 setvbuf(stdout, nil, _IONBF, 0)
 
+// Prints the menu tree with shortcuts, for docs/parity.md.
+if CommandLine.arguments.contains("--print-menu") {
+    func symbols(_ item: NSMenuItem) -> String {
+        guard !item.keyEquivalent.isEmpty else { return "" }
+        let m = item.keyEquivalentModifierMask, key = item.keyEquivalent
+        let shifted = key.lowercased() != key
+        let names: [String: String] = ["\u{8}": "⌫", "\u{7f}": "⌫", "\r": "↩", "\t": "⇥", "\u{1b}": "⎋",
+            String(UnicodeScalar(NSUpArrowFunctionKey)!): "↑", String(UnicodeScalar(NSDownArrowFunctionKey)!): "↓",
+            String(UnicodeScalar(NSLeftArrowFunctionKey)!): "←", String(UnicodeScalar(NSRightArrowFunctionKey)!): "→"]
+        return (m.contains(.control) ? "⌃" : "") + (m.contains(.option) ? "⌥" : "") + (m.contains(.shift) || shifted ? "⇧" : "")
+            + (m.contains(.command) ? "⌘" : "") + (names[key] ?? key.uppercased())
+    }
+    func dump(_ menu: NSMenu, _ depth: Int) {
+        for item in menu.items where !item.isSeparatorItem {
+            let keys = symbols(item)
+            print(String(repeating: "  ", count: depth) + item.title + (keys.isEmpty ? "" : "  " + keys))
+            if let sub = item.submenu { dump(sub, depth + 1) }
+        }
+    }
+    dump(MainMenu.make(delegate), 0)
+    exit(0)
+}
+
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent("PithChecks-\(ProcessInfo.processInfo.processIdentifier)")
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 

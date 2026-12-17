@@ -6,7 +6,7 @@
 class Pith < Formula
   desc "Small, fast, native text editor"
   homepage "https://github.com/codeuncodeco/pith"
-  url "https://github.com/codeuncodeco/pith/archive/refs/tags/v0.1.0.tar.gz"
+  url "https://github.com/codeuncodeco/pith/archive/refs/tags/v0.2.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "BSD-3-Clause"
 

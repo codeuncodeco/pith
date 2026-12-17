@@ -4,9 +4,11 @@
 Pith is inspired by Notepad2 by Florian Balmer (https://www.flos-freeware.ch).
 It is not affiliated with or endorsed by its author.
 
-The C/C++, JavaScript and Python keyword lists, the order in which encodings are
-detected, and the shebang detection are derived from Notepad2 4.2.25, which is
-distributed under the following license:
+Parts of Pith are derived from Notepad2 4.2.25: keyword lists, the order in
+which encodings are detected and the list of code pages, shebang and file
+variable detection, and the behaviour of the line, block, sort, align, modify
+lines, convert and insert commands. Notepad2 is distributed under the following
+license:
 
 Notepad2 Copyright © 2004-2011 Florian Balmer
 All rights reserved.
