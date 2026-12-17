@@ -34,7 +34,7 @@ import com.codeuncode.pith.editor.EditorTheme
 import com.codeuncode.pith.editor.EditorView
 
 class MainActivity : ComponentActivity() {
-    private val buffer by lazy { EditorBuffer(WELCOME).also { it.colorer.syntax = com.codeuncode.pith.core.Syntax.JAVASCRIPT } }
+    private val buffer by lazy { EditorBuffer(WELCOME).also { it.colorer.syntax = com.codeuncode.pith.core.Syntax.MARKDOWN } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,15 +59,17 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         val WELCOME = """
-            |Welcome to Pith.
+            |# Welcome to Pith
             |
             |This is an early test version: type, select, undo and scroll.
             |Opening and saving files come next.
             |
+            |```js
             |function greet(name) {
             |	// Tabs, emoji 👋🏽 and accents (café) should all behave.
             |	return `Hello, ${'$'}{name}!`;
             |}
+            |```
             |""".trimMargin()
     }
 }
