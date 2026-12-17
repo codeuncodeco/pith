@@ -192,5 +192,22 @@ time("1000 edits in the middle, with lexing") {
     }
 }
 
+do {
+    let whole = EditContext(text: code, selections: [NSRange(location: 0, length: code.length)], tabWidth: 4)
+    var count = 0
+    let words = try! SearchQuery("total", wholeWord: true).expression()
+    time("count whole-word matches") { count = TextSearch.all(words, in: code).count }
+    check(count == 122_000, "every line matched once, got \(count)")
+    let regex = try! SearchQuery("values\\[(\\w+)\\]", regex: true).expression()
+    time("regex replace all (122,000 matches)") { count = TextSearch.replaceAll(regex, in: code, range: NSRange(location: 0, length: code.length), template: "items[$1]", keepSelection: false)?.count ?? 0 }
+    check(count == 122_000, "replace all count, got \(count)")
+    var change: TextChange?
+    time("sort 122,000 lines") { change = BlockCommands.sort(whole, []) }
+    check(change != nil, "sorted")
+    time("sort, numbers and ignoring case") { change = BlockCommands.sort(whole, [.numbers, .ignoreCase]) }
+    time("trim trailing blanks everywhere") { change = BlockCommands.stripTrailingBlanks(whole) }
+    time("tabs to spaces everywhere") { change = ConvertCommands.tabsToSpaces(whole, indentOnly: false) }
+}
+
 print(failures == 0 ? "All \(passes) checks passed." : "\(failures) failed, \(passes) passed.")
 exit(failures == 0 ? 0 : 1)

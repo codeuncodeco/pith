@@ -290,6 +290,83 @@ do {
     document.finish()
 }
 
+// MARK: Find and replace
+
+FindState.pasteboard = NSPasteboard(name: .init("PithChecksFind"))
+do {
+    let document = try open("cat bat\ncatalog (rat)\n", name: "find.txt")
+    let view = document.view, finder = document.editor!.finder!, bar = finder.bar
+    func waitForCount() { let end = Date(timeIntervalSinceNow: 2); repeat { pump(0.05) } while bar.count.stringValue.isEmpty && Date() < end; pump(0.1) }
+    func set(_ key: String, _ on: Bool) { UserDefaults.standard.set(on, forKey: key) }
+
+    document.select(0)
+    document.editor!.showFind(nil)
+    check(finder.isVisible, "find bar shows")
+    check(document.window.firstResponder === bar.searchField.currentEditor(), "and takes the keyboard")
+    bar.searchField.stringValue = "cat"
+    bar.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: bar.searchField))
+    waitForCount()
+    expect(view.selectedRange(), NSRange(location: 0, length: 3), "typing finds the first match")
+    expect(view.matchRanges, [NSRange(location: 0, length: 3), NSRange(location: 8, length: 3)], "matches are highlighted")
+    expect(bar.count.stringValue, "1 of 2", "count shows the position")
+    document.editor!.findNext(nil)
+    expect(view.selectedRange(), NSRange(location: 8, length: 3), "find next")
+    document.editor!.findNext(nil)
+    expect(view.selectedRange(), NSRange(location: 0, length: 3), "find next wraps around")
+    set(FindState.Key.noWrap, true)
+    document.editor!.findPrevious(nil)
+    expect(view.selectedRange(), NSRange(location: 0, length: 3), "with wrapping off, nothing before the first")
+    set(FindState.Key.noWrap, false)
+
+    set(FindState.Key.wholeWord, true)
+    finder.recount()
+    waitForCount()
+    expect(view.matchRanges, [NSRange(location: 0, length: 3)], "whole words skip catalog")
+    set(FindState.Key.wholeWord, false)
+
+    set(FindState.Key.regex, true)
+    FindState.text = "([bcr])at"
+    FindState.replacement = "\\1og"
+    document.select(0)
+    expect(finder.replaceAll(inSelection: false), 4, "regex replace all count")
+    expect(document.storage.string, "cog bog\ncogalog (rog)\n", "groups in the replacement")
+    pump()
+    document.undoManager!.undo()
+    expect(document.storage.string, "cat bat\ncatalog (rat)\n", "replace all undoes in one step")
+    document.select(0, 7)
+    expect(finder.replaceAll(inSelection: true), 2, "replace in selection")
+    expect(document.storage.string, "cog bog\ncatalog (rat)\n", "only the selection changes")
+    expect(view.selectedRange(), NSRange(location: 0, length: 7), "and stays selected")
+
+    FindState.text = "(unclosed"
+    finder.recount()
+    pump()
+    expect(bar.count.stringValue, "Invalid pattern", "bad patterns are reported")
+    set(FindState.Key.regex, false)
+
+    FindState.text = "cog"
+    FindState.replacement = "dog"
+    document.select(0, 3)
+    document.editor!.replaceAndFind(nil)
+    expect(document.storage.string, "dog bog\ncatalog (rat)\n", "replace the current match")
+    document.select(0, 3)
+    document.editor!.useSelectionForFind(nil)
+    expect(FindState.text, "dog", "use selection for find")
+
+    document.editor!.hideFind(nil)
+    check(!finder.isVisible, "find bar hides")
+    expect(view.matchRanges, [], "and its highlights go")
+    check(document.window.firstResponder === view, "the text gets the keyboard back")
+
+    document.select(17)
+    pump()
+    expect(view.braceRanges, [NSRange(location: 16, length: 1), NSRange(location: 20, length: 1)], "brackets next to the caret are paired")
+    document.select(3)
+    pump()
+    expect(view.braceRanges, [], "no brackets, no highlight")
+    document.finish()
+}
+
 // MARK: Wrapping, tabs and accessibility
 
 do {
@@ -485,11 +562,17 @@ if let i = arguments.firstIndex(of: "--snapshots"), i + 1 < arguments.count {
         let code = try open(python, name: "area.py")
         code.select(code.storage.length)
         snapshot(code.window, "python-invisibles-\(name)", in: out)
-        code.select(12, 60)
-        let item = NSMenuItem()
-        item.tag = NSTextFinder.Action.showReplaceInterface.rawValue
-        code.view.performFindPanelAction(item)
+        FindState.text = "area"
+        FindState.replacement = "size"
+        code.select(0)
+        code.editor!.showReplace(nil)
+        code.editor!.findNext(nil)
+        code.editor!.finder.recount()
+        pump(0.3)
         snapshot(code.window, "find-\(name)", in: out)
+        code.editor!.hideFind(nil)
+        code.select(code.storage.string.utf16.count - 4)
+        snapshot(code.window, "brackets-\(name)", in: out)
         code.finish()
         UserDefaults.standard.set(false, forKey: EditorSettings.Key.invisibles)
     }

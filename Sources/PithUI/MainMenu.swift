@@ -99,8 +99,6 @@ enum MainMenu {
             item("Print…", #selector(NSDocument.printDocument), "p"),
         ])
 
-        let find = #selector(NSTextView.performFindPanelAction)
-        func finder(_ action: NSTextFinder.Action) -> Int { action.rawValue }
         _ = add("Edit", [
             item("Undo", Selector(("undo:")), "z"),
             item("Redo", Selector(("redo:")), "Z", [.command, .shift]),
@@ -116,11 +114,17 @@ enum MainMenu {
             TextCommand.menu("Clipboard", [.copyAll, .copyAdd, .swapClipboard, .clearClipboard]),
             line(),
             submenu("Find", [
-                item("Find…", find, "f", tag: finder(.showFindInterface)),
-                item("Find and Replace…", find, "f", [.command, .option], tag: finder(.showReplaceInterface)),
-                item("Find Next", find, "g", tag: finder(.nextMatch)),
-                item("Find Previous", find, "G", [.command, .shift], tag: finder(.previousMatch)),
-                item("Use Selection for Find", find, "e", tag: finder(.setSearchString)),
+                item("Find…", #selector(EditorViewController.showFind), "f"),
+                item("Find and Replace…", #selector(EditorViewController.showReplace), "f", [.command, .option]),
+                item("Find Next", #selector(EditorViewController.findNext), "g"),
+                item("Find Previous", #selector(EditorViewController.findPrevious), "G", [.command, .shift]),
+                item("Replace and Find Next", #selector(EditorViewController.replaceAndFind), "g", [.command, .option]),
+                line(),
+                item("Select to Next Match", #selector(EditorViewController.selectToNextMatch), "g", [.command, .control]),
+                item("Select to Previous Match", #selector(EditorViewController.selectToPreviousMatch), "G", [.command, .control, .shift]),
+                line(),
+                item("Use Selection for Find", #selector(EditorViewController.useSelectionForFind), "e"),
+                item("Use Selection for Replace", #selector(EditorViewController.useSelectionForReplace), "E", [.command, .shift]),
                 item("Jump to Selection", #selector(NSResponder.centerSelectionInVisibleArea), "j"),
             ]),
             item("Go to Line…", #selector(EditorViewController.goToLine), "l"),

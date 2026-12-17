@@ -26,6 +26,12 @@ final class EditorTextView: NSTextView {
     private var keepingCarets = false
     private var inColumns: Bool { selectedRanges.count > 1 || columnCarets.count > 1 }
 
+    /// Find matches, sorted, drawn behind the visible text.
+    var matchRanges: [NSRange] = [] { didSet { if oldValue != matchRanges { needsDisplay = true } } }
+    /// The bracket next to the caret and its partner, if there is one.
+    private(set) var braceRanges: [NSRange] = []
+    private var braceMatched = true
+
     /// The inherited version can lay out the whole document to work this out,
     /// which takes many seconds for a large file. Here it is always the inset.
     override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: textContainerInset.height) }
@@ -261,11 +267,78 @@ final class EditorTextView: NSTextView {
 
     // MARK: Current line
 
-    override func drawBackground(in rect: NSRect) {
+    private func drawLineBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard highlightsCurrentLine, selectedRange().length == 0, let frame = currentLineFrame() else { return }
         Theme.currentLine.setFill()
         frame.intersection(rect).fill()
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        drawLineBackground(in: rect)
+        drawHighlights(in: rect)
+    }
+
+    // MARK: Find matches and brackets
+
+    /// Index of the first range that ends after `offset`.
+    static func firstIndex(in ranges: [NSRange], endingAfter offset: Int) -> Int? {
+        var low = 0, high = ranges.count
+        while low < high {
+            let mid = (low + high) / 2
+            if NSMaxRange(ranges[mid]) <= offset { low = mid + 1 } else { high = mid }
+        }
+        return low < ranges.count ? low : nil
+    }
+
+    func updateBraces() {
+        var ranges = [NSRange](), matched = true
+        let selection = selectedRange()
+        if selectedRanges.count == 1, selection.length == 0, columnCarets.isEmpty,
+           let found = ConvertCommands.matchingBrace(text, near: selection.location, limit: 50_000) {
+            ranges = [NSRange(location: found.brace, length: 1)]
+            if let match = found.match { ranges.append(NSRange(location: match, length: 1)) } else { matched = false }
+        }
+        guard ranges != braceRanges || matched != braceMatched else { return }
+        braceRanges = ranges
+        braceMatched = matched
+        needsDisplay = true
+    }
+
+    private var visibleCharacters: NSRange? {
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let viewport = manager.textViewportLayoutController.viewportRange else { return nil }
+        let start = content.offset(from: content.documentRange.location, to: viewport.location)
+        let end = content.offset(from: content.documentRange.location, to: viewport.endLocation)
+        return NSRange(location: start, length: max(0, end - start))
+    }
+
+    private func fill(_ range: NSRange, in rect: NSRect) {
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location),
+              let end = content.location(start, offsetBy: range.length),
+              let textRange = NSTextRange(location: start, end: end) else { return }
+        let origin = textContainerOrigin
+        manager.enumerateTextSegments(in: textRange, type: .highlight, options: []) { _, frame, _, _ in
+            NSRect(x: frame.minX + origin.x, y: frame.minY + origin.y, width: max(frame.width, 2), height: frame.height)
+                .intersection(rect).fill()
+            return true
+        }
+    }
+
+    private func drawHighlights(in rect: NSRect) {
+        guard !matchRanges.isEmpty || !braceRanges.isEmpty, let visible = visibleCharacters else { return }
+        if !matchRanges.isEmpty, var i = Self.firstIndex(in: matchRanges, endingAfter: visible.location) {
+            Theme.findMatch.setFill()
+            var drawn = 0
+            while i < matchRanges.count, matchRanges[i].location <= NSMaxRange(visible), drawn < 5000 {
+                fill(matchRanges[i], in: rect)
+                i += 1
+                drawn += 1
+            }
+        }
+        (braceMatched ? Theme.brace : Theme.badBrace).setFill()
+        for range in braceRanges where NSIntersectionRange(range, visible).length > 0 { fill(range, in: rect) }
     }
 
     override func draw(_ dirtyRect: NSRect) {

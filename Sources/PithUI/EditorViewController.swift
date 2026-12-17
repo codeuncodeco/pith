@@ -7,6 +7,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     private let layoutManager = NSTextLayoutManager()
     private(set) var textView: EditorTextView!
     private(set) var highlighter: Highlighter
+    private(set) var finder: Finder!
     let scrollView = EditorScrollView()
     private lazy var gutter = LineNumberGutter(scrollView: scrollView)
     let statusBar = StatusBar()
@@ -39,8 +40,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
-        textView.usesFindBar = true
-        textView.isIncrementalSearchingEnabled = true
+        textView.usesFindBar = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
@@ -71,17 +71,33 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         scrollView.hasVerticalRuler = true
         highlighter.attach(to: layoutManager)
 
+        finder = Finder(textView: textView)
+        let findBar = finder.bar
+        findBar.isHidden = true
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 840, height: 600))
-        for view in [scrollView, statusBar] {
+        for view in [findBar, scrollView, statusBar] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         statusHeight = statusBar.topAnchor.constraint(equalTo: root.bottomAnchor, constant: -26)
+        let findTop = scrollView.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor)
+        let belowFind = scrollView.topAnchor.constraint(equalTo: findBar.bottomAnchor)
+        finder.onVisibilityChange = { [weak self] in
+            guard let self else { return }
+            self.keepingPosition {
+                findTop.isActive = !self.finder.isVisible
+                belowFind.isActive = self.finder.isVisible
+                self.view.layoutSubtreeIfNeeded()
+            }
+        }
         NSLayoutConstraint.activate([
             statusHeight,
             scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            findBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            findBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            findBar.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            findTop,
             scrollView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
             statusBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -281,12 +297,14 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
 
     func textDidChange(_ notification: Notification) {
         highlighter.didEdit(visible: gutter.visibleLines)
+        finder.textChanged()
         updateGutterWidth()
         updateStatus()
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
         gutter.needsDisplay = true
+        textView.updateBraces()
         updateStatus()
     }
 
@@ -324,6 +342,19 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         StatusBar.fill(statusBar.encoding, title: document.encoding.label, items: FormatMenu.encodingItems())
         StatusBar.fill(statusBar.lineEnding, title: document.hasMixedLineEndings ? "Mixed" : document.lineEnding.label, items: FormatMenu.lineEndingItems())
     }
+
+    // MARK: Find
+
+    @objc func showFind(_ sender: Any?) { finder.show(replace: false) }
+    @objc func showReplace(_ sender: Any?) { finder.show(replace: true) }
+    @objc func findNext(_ sender: Any?) { finder.find(backwards: false) }
+    @objc func findPrevious(_ sender: Any?) { finder.find(backwards: true) }
+    @objc func replaceAndFind(_ sender: Any?) { finder.replace() }
+    @objc func selectToNextMatch(_ sender: Any?) { finder.extend(backwards: false) }
+    @objc func selectToPreviousMatch(_ sender: Any?) { finder.extend(backwards: true) }
+    @objc func useSelectionForFind(_ sender: Any?) { finder.useSelection(forReplace: false) }
+    @objc func useSelectionForReplace(_ sender: Any?) { finder.useSelection(forReplace: true) }
+    @objc func hideFind(_ sender: Any?) { finder.hide() }
 
     // MARK: Go to line
 

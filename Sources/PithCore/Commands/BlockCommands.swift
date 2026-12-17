@@ -288,20 +288,32 @@ public enum BlockCommands {
             guard options.contains(.byColumn), column > 0 else { return s }
             return String(s.utf16.dropFirst(Columns.offset(of: column, in: s, tabWidth: ctx.tabWidth))) ?? ""
         }
-        func compare(_ a: String, _ b: String) -> ComparisonResult {
-            if options.contains(.numbers) {
-                return options.contains(.ignoreCase) ? a.localizedStandardCompare(b) : a.compare(b, options: [.numeric])
-            }
-            return options.contains(.ignoreCase) ? a.compare(b, options: [.caseInsensitive]) : a.compare(b, options: [.literal])
-        }
         if options.contains(.shuffle) {
             texts.shuffle(using: &random)
         } else {
-            let keys = texts.map(key)
+            // Keys are worked out once. Comparing Strings through Foundation
+            // converts both on every call, which is several times slower.
+            let compare: (Int, Int) -> ComparisonResult
+            if options.contains(.numbers) {
+                let keys = texts.map { key($0) as NSString }
+                let ignoreCase = options.contains(.ignoreCase)
+                compare = { i, j in
+                    ignoreCase ? keys[i].localizedStandardCompare(keys[j] as String) : keys[i].compare(keys[j] as String, options: [.numeric])
+                }
+            } else {
+                // Code unit order, as Notepad2's StrCmp and StrCmpI.
+                let keys = texts.map { Array((options.contains(.ignoreCase) ? key($0).lowercased() : key($0)).utf16) }
+                compare = { i, j in
+                    let a = keys[i], b = keys[j]
+                    for k in 0..<min(a.count, b.count) where a[k] != b[k] { return a[k] < b[k] ? .orderedAscending : .orderedDescending }
+                    return a.count == b.count ? .orderedSame : a.count < b.count ? .orderedAscending : .orderedDescending
+                }
+            }
+            let descending = options.contains(.descending)
             let order = texts.indices.sorted { i, j in
-                let c = compare(keys[i], keys[j])
+                let c = compare(i, j)
                 if c == .orderedSame { return i < j }
-                return options.contains(.descending) ? c == .orderedDescending : c == .orderedAscending
+                return descending ? c == .orderedDescending : c == .orderedAscending
             }
             texts = order.map { texts[$0] }
 

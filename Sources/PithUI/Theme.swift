@@ -10,6 +10,9 @@ enum Theme {
     static let currentLine = dynamic(0xF3F5F8, 0x26282C)
     static let invisible = dynamic(0xB4B9C2, 0x555A63)
     static let separator = dynamic(0xE4E6EA, 0x303237)
+    static let findMatch = dynamic(0xFCE8A6, 0x5A4813)
+    static let brace = dynamic(0xC8DAFA, 0x34497A)
+    static let badBrace = dynamic(0xF9D3D3, 0x642A2A)
 
     static let tokens: [NSColor] = TokenKind.allCases.map {
         switch $0 {
