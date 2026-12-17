@@ -244,7 +244,25 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         if (h < oldh && isFocused) revealCaret()     // the keyboard came up
     }
 
+    /** Debug builds log how long drawing takes, for the speed checks. */
+    private val measureDraw = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+    private var drawNanos = LongArray(120)
+    private var drawCount = 0
+
     override fun onDraw(canvas: Canvas) {
+        val started = if (measureDraw) System.nanoTime() else 0L
+        drawEditor(canvas)
+        if (measureDraw) {
+            drawNanos[drawCount++ % drawNanos.size] = System.nanoTime() - started
+            if (drawCount % drawNanos.size == 0) {
+                val sorted = drawNanos.sorted()
+                android.util.Log.i("PithSpeed", "draw ms: median %.2f, 95th %.2f, max %.2f".format(
+                    sorted[sorted.size / 2] / 1e6, sorted[sorted.size * 95 / 100] / 1e6, sorted.last() / 1e6))
+            }
+        }
+    }
+
+    private fun drawEditor(canvas: Canvas) {
         val t = theme
         // Compose hosts this view without clipping, so stay inside our own bounds.
         canvas.clipRect(0, 0, width, height)

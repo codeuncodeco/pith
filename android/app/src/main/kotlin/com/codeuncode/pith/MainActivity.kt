@@ -38,8 +38,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        debugOpen()
         enableEdgeToEdge()
         setContent { PithTheme { EditorScreen(buffer) } }
+    }
+
+    /** Debug builds only: `--es open name` loads a file from the app's own files, for speed tests. */
+    private fun debugOpen() {
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        val name = intent.getStringExtra("open") ?: return
+        val started = System.nanoTime()
+        val text = java.io.File(filesDir, name).readText()
+        val read = System.nanoTime()
+        buffer.setText(text)
+        android.util.Log.i("PithSpeed", "open $name: ${text.length} units, read ${(read - started) / 1_000_000} ms, " +
+            "index ${(System.nanoTime() - read) / 1_000_000} ms, ${buffer.lines.count} lines")
     }
 
     companion object {
