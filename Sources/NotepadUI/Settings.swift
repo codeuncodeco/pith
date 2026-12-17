@@ -87,10 +87,16 @@ struct SettingsView: View {
                     Divider()
                     ForEach(Self.families, id: \.self) { Text($0).tag($0) }
                 }
-                Stepper(value: $fontSize, in: 8...96) { LabeledContent("Size", value: "\(Int(fontSize)) pt") }
+                LabeledContent("Size") {
+                    Text("\(Int(fontSize)) pt").monospacedDigit()
+                    Stepper("Size", value: $fontSize, in: 8...96).labelsHidden()
+                }
             }
             Section {
-                Stepper(value: $tabWidth, in: 1...16) { LabeledContent("Tab width", value: "\(tabWidth)") }
+                LabeledContent("Tab width") {
+                    Text("\(tabWidth)").monospacedDigit()
+                    Stepper("Tab width", value: $tabWidth, in: 1...16).labelsHidden()
+                }
                 Toggle("Insert spaces instead of tabs", isOn: $insertSpaces)
             }
             Section {

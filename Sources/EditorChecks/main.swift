@@ -154,6 +154,111 @@ do {
     document.finish()
 }
 
+do {   // the same, but noticed by the system rather than by calling the method
+    let document = try open("one\n", name: "presented.txt")
+    NSDocumentController.shared.addDocument(document)
+    pump(1.1)
+    try Data("two\n".utf8).write(to: document.fileURL!, options: .atomic)
+    let end = Date(timeIntervalSinceNow: 5)
+    while document.storage.string != "two\n", Date() < end { pump(0.1) }
+    expect(document.storage.string, "two\n", "outside change arrives by itself")
+    document.finish()
+}
+
+// MARK: Autosave
+
+do {
+    let document = try open("draft\n", name: "autosave.txt")
+    document.select(5)
+    document.type(" two")
+    check(document.hasUnautosavedChanges, "edit marks the document")
+    var finished = false
+    document.autosave(withImplicitCancellability: false) { error in check(error == nil, "autosave: \(String(describing: error))"); finished = true }
+    let end = Date(timeIntervalSinceNow: 5)
+    while !finished, Date() < end { pump() }
+    expect(try String(contentsOf: document.fileURL!, encoding: .utf8), "draft two\n", "autosaved to the file itself")
+    document.finish()
+}
+
+// MARK: Column selection with Option-drag
+
+do {
+    let document = try open("abcdef\nghijkl\nmnopqr\n", name: "columns.txt")
+    let view = document.view, window = document.window
+    func point(_ offset: Int) -> NSPoint {
+        let rect = window.convertFromScreen(view.firstRect(forCharacterRange: NSRange(location: offset, length: 0), actualRange: nil))
+        return NSPoint(x: rect.minX + 1, y: rect.midY)
+    }
+    func event(_ type: NSEvent.EventType, _ at: NSPoint) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: at, modifierFlags: .option, timestamp: ProcessInfo.processInfo.systemUptime,
+                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+    app.postEvent(event(.leftMouseDragged, point(17)), atStart: false)
+    app.postEvent(event(.leftMouseUp, point(17)), atStart: false)
+    view.mouseDown(with: event(.leftMouseDown, point(1)))
+    pump()
+    expect(view.selectedRanges.map(\.rangeValue), [NSRange(location: 1, length: 2), NSRange(location: 8, length: 2), NSRange(location: 15, length: 2)], "column selection")
+    document.finish()
+}
+
+// MARK: Wrapping, tabs and accessibility
+
+do {
+    let document = try open(String(repeating: "wide ", count: 400) + "\nshort\n", name: "wide.txt")
+    let wrapped = document.view.frame.width
+    UserDefaults.standard.set(false, forKey: EditorSettings.Key.wrapLines)
+    pump(0.2)
+    check(document.view.frame.width > wrapped * 3, "unwrapped text gets wide (\(document.view.frame.width))")
+    UserDefaults.standard.set(true, forKey: EditorSettings.Key.wrapLines)
+    pump(0.2)
+    expect(document.view.frame.width, wrapped, "wrapping again fits the window")
+    UserDefaults.standard.set(false, forKey: EditorSettings.Key.lineNumbers)
+    pump(0.1)
+    check(!document.editor!.scrollView.rulersVisible, "line numbers hide")
+    expect(document.view.frame.width, document.window.frame.width, "text uses the space line numbers left")
+    UserDefaults.standard.set(true, forKey: EditorSettings.Key.lineNumbers)
+    pump(0.1)
+    expect(document.view.frame.width, wrapped, "and gives it back")
+    document.window.setContentSize(NSSize(width: 600, height: 400))
+    pump(0.1)
+    expect(document.view.frame.width, 600 - (840 - wrapped), "text follows the window width")
+    document.select(document.storage.length)
+    document.type(String(repeating: "\n", count: 1200))
+    expect(document.view.frame.width, 600 - document.editor!.scrollView.verticalRulerView!.ruleThickness, "text still fits after the line numbers widen")
+
+    let second = try open("other", name: "second.txt")
+    document.window.addTabbedWindow(second.window, ordered: .above)
+    pump(0.1)
+    expect(document.window.tabbedWindows?.count ?? 0, 2, "windows join as tabs")
+
+    expect(document.view.accessibilityRole(), .textArea, "text area role")
+    expect(document.view.accessibilityLabel(), "Document text", "text area label")
+    for button in [document.editor!.statusBar.syntax, document.editor!.statusBar.encoding, document.editor!.statusBar.lineEnding] {
+        check(!(button.accessibilityLabel() ?? "").isEmpty, "status menu has a label")
+    }
+    second.finish()
+    document.finish()
+}
+
+// MARK: Menus
+
+do {
+    var seen = [String: String]()
+    func walk(_ menu: NSMenu) {
+        for item in menu.items {
+            if !item.keyEquivalent.isEmpty {
+                let shifted = item.keyEquivalent.lowercased() != item.keyEquivalent
+                let key = "\(item.keyEquivalentModifierMask.union(shifted ? .shift : []).rawValue) \(item.keyEquivalent.lowercased())"
+                check(seen[key] == nil, "shortcut used by both \(seen[key] ?? "") and \(item.title)")
+                seen[key] = item.title
+            }
+            if let submenu = item.submenu { walk(submenu) }
+        }
+    }
+    walk(MainMenu.make(delegate))
+    check(seen.count > 25, "menu shortcuts exist")
+}
+
 // MARK: Go to line and scrolling
 
 do {
@@ -288,6 +393,10 @@ if let i = arguments.firstIndex(of: "--snapshots"), i + 1 < arguments.count {
         code.finish()
         UserDefaults.standard.set(false, forKey: EditorSettings.Key.invisibles)
     }
+    UserDefaults.standard.set("light", forKey: EditorSettings.Key.appearance)
+    delegate.showSettings(nil)
+    if let window = app.windows.first(where: { $0.title == "Settings" }) { snapshot(window, "settings", in: out); window.close() }
+    else { check(false, "settings window opens") }
     UserDefaults.standard.set("system", forKey: EditorSettings.Key.appearance)
 }
 
@@ -329,6 +438,7 @@ if let i = arguments.firstIndex(of: "--speed") {
             let line = Int(Double(document.editor!.highlighter.index.count) * place)
             print(String(format: "  jump to %@ %.0f ms", name as NSString, milliseconds { document.editor!.go(to: String(line + 1)); flush(document) }))
             samples = []
+            pump(0.5)
             for k in 0..<80 {
                 samples.append(milliseconds { k % 10 == 9 ? document.view.insertNewline(nil) : document.view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0)); flush(document) })
                 pump(0.001)

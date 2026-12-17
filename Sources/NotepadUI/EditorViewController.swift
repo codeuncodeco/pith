@@ -152,24 +152,39 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
                 container.widthTracksTextView = s.wrapLines
                 scrollView.hasHorizontalScroller = !s.wrapLines
                 if s.wrapLines {
-                    textView.setFrameSize(NSSize(width: scrollView.contentSize.width, height: textView.frame.height))
-                    container.size = NSSize(width: scrollView.contentSize.width, height: .greatestFiniteMagnitude)
+                    fitWidth()
                 } else {
                     container.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
                 }
             }
         }
         gutter.fontSize = max(8, (s.fontSize + zoom) * 0.85)
-        scrollView.rulersVisible = s.lineNumbers
+        if scrollView.rulersVisible != s.lineNumbers {
+            scrollView.rulersVisible = s.lineNumbers
+            scrollView.tile()
+            if s.wrapLines { fitWidth() }
+        }
         statusBar.isHidden = !s.statusBar
         statusHeight.constant = s.statusBar ? -26 : 0
         updateGutterWidth()
         textView.needsDisplay = true
     }
 
+    /// The clip view can extend under the line numbers, so leave out its insets.
+    private func fitWidth() {
+        let clip = scrollView.contentView
+        let width = clip.bounds.width - clip.contentInsets.left - clip.contentInsets.right
+        guard width > 0 else { return }
+        textView.setFrameSize(NSSize(width: width, height: textView.frame.height))
+        textView.textContainer?.size = NSSize(width: width - 2 * textView.textContainerInset.width, height: .greatestFiniteMagnitude)
+    }
+
     private func updateGutterWidth() {
         let width = gutter.idealWidth
-        if gutter.ruleThickness != width { gutter.ruleThickness = width }
+        if gutter.ruleThickness != width {
+            gutter.ruleThickness = width
+            if settings.wrapLines, settings.lineNumbers { scrollView.tile(); fitWidth() }
+        }
         gutter.needsDisplay = true
     }
 
@@ -237,7 +252,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
 
     private func noteScroll() {
         let bounds = scrollView.contentView.bounds
-        distanceScrolled += min(abs(bounds.minY - lastScrollY), bounds.height)
+        distanceScrolled += abs(bounds.minY - lastScrollY)
         lastScrollY = bounds.minY
         guard distanceScrolled > bounds.height * 20 else { return }
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(forgetOffscreenText), object: nil)
