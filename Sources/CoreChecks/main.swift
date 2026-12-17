@@ -3,6 +3,12 @@ import PithCore
 
 // A plain program instead of XCTest, which needs a full Xcode install.
 // Run with: swift run CoreChecks
+// With --fixtures <folder> it writes the fixtures the Android core is tested against, and stops.
+
+if let i = CommandLine.arguments.firstIndex(of: "--fixtures"), i + 1 < CommandLine.arguments.count {
+    try writeFixtures(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+    exit(failures == 0 ? 0 : 1)
+}
 
 var failures = 0, passes = 0
 func check(_ ok: Bool, _ what: @autoclosure () -> String, line: UInt = #line) {
