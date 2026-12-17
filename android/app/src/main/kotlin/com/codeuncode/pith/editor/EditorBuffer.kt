@@ -13,7 +13,7 @@ import com.codeuncode.pith.core.GapBuffer
 class EditorBuffer(initial: CharSequence = "") {
     val text = GapBuffer(initial)
     val lines = LineMap(text)
-    val colorer = Colorer()
+    val colorer = Colorer(text, lines)
 
     var anchor = 0
         private set
@@ -59,10 +59,21 @@ class EditorBuffer(initial: CharSequence = "") {
         apply(s, e, inserted, anchorAfter, caretAfter, fromInput)
     }
 
+    /** Debug builds set this to log how long each change takes, for the speed checks. */
+    var timing: ((Long) -> Unit)? = null
+
     private fun apply(s: Int, e: Int, inserted: String, anchorAfter: Int, caretAfter: Int, fromInput: Boolean) {
+        val started = System.nanoTime()
+        applyChange(s, e, inserted, anchorAfter, caretAfter, fromInput)
+        timing?.invoke(System.nanoTime() - started)
+    }
+
+    private fun applyChange(s: Int, e: Int, inserted: String, anchorAfter: Int, caretAfter: Int, fromInput: Boolean) {
         text.replace(s, e, inserted)
-        val first = lines.edit(s, e, inserted.length, text)
-        colorer.edited(first)
+        val change = lines.edit(s, e, inserted.length, text)
+        colorer.edited(change)
+        // Change.first is the first line whose start moved; the line holding the edit changed too.
+        val first = minOf(change.first, lines.lineAt(s))
         // Keep the composing region in step with the text around it.
         if (composingStart >= 0) {
             if (e <= composingStart) { composingStart += inserted.length - (e - s); composingEnd += inserted.length - (e - s) }
@@ -80,7 +91,7 @@ class EditorBuffer(initial: CharSequence = "") {
         val oldLength = text.length
         text.setText(new)
         lines.rebuild(text)
-        colorer.edited(0)
+        colorer.reset()
         undo.clear(); redo.clear(); open = null
         composingStart = -1; composingEnd = -1
         anchor = 0; caret = 0

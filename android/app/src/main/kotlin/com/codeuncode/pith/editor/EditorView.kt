@@ -760,6 +760,7 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         isHapticFeedbackEnabled = true
         // The caret shows focus; Android's grey focus wash would cover the text.
         defaultFocusHighlightEnabled = false
+        if (measureDraw) buffer.timing = { nanos -> android.util.Log.i("PithSpeed", "edit ms: %.2f".format(nanos / 1e6)) }
         applyTextSize()
         buffer.addListener(this)
     }

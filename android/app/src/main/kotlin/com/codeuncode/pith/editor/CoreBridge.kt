@@ -1,20 +1,19 @@
 package com.codeuncode.pith.editor
 
-/**
- * Everything the editor needs from the text engine, in one place.
- *
- * TEMPORARY: a plain stand-in until the ported core (LineIndex, LineStates,
- * Syntax) is merged; then only this file changes.
- */
+import com.codeuncode.pith.core.ArraySink
+import com.codeuncode.pith.core.LineIndex
+import com.codeuncode.pith.core.LineStates
+import com.codeuncode.pith.core.Syntax
+import com.codeuncode.pith.core.Units
+
+/** The line index, with the few extras the editor needs. */
 class LineMap(text: CharSequence) {
-    private var starts = IntArray(16)
-    var count = 0
-        private set
+    val index = LineIndex(text)
 
-    init { rebuild(text) }
-
-    fun start(line: Int): Int = starts[line]
-    fun end(line: Int, text: CharSequence): Int = if (line + 1 < count) starts[line + 1] else text.length
+    val count get() = index.count
+    fun start(line: Int): Int = index.start(line)
+    fun lineAt(offset: Int): Int = index.line(offset)
+    fun end(line: Int, text: CharSequence): Int = if (line + 1 < count) start(line + 1) else text.length
 
     /** The end of the line's content, before its line break. */
     fun contentEnd(line: Int, text: CharSequence): Int {
@@ -24,45 +23,62 @@ class LineMap(text: CharSequence) {
         return e
     }
 
-    fun lineAt(offset: Int): Int {
-        var lo = 0; var hi = count - 1
-        while (lo < hi) {
-            val mid = (lo + hi + 1) ushr 1
-            if (starts[mid] <= offset) lo = mid else hi = mid - 1
-        }
-        return lo
-    }
+    fun rebuild(text: CharSequence) = index.rebuild(text)
 
-    fun rebuild(text: CharSequence) {
-        count = 0
-        add(0)
-        var i = 0
-        val n = text.length
-        while (i < n) {
-            val c = text[i]
-            if (c == '\n') add(i + 1)
-            else if (c == '\r') { if (i + 1 < n && text[i + 1] == '\n') i++; add(i + 1) }
-            i++
-        }
-    }
-
-    /** Called after `[start, oldEnd)` became `newLength` units of new text. Returns the first changed line. */
-    fun edit(start: Int, oldEnd: Int, newLength: Int, text: CharSequence): Int {
-        val first = lineAt(maxOf(0, start - 1))
-        rebuild(text)
-        return first
-    }
-
-    private fun add(start: Int) {
-        if (count == starts.size) starts = starts.copyOf(count * 2)
-        starts[count++] = start
-    }
+    /** Called after `[start, oldEnd)` became [newLength] units of new text. */
+    fun edit(start: Int, oldEnd: Int, newLength: Int, text: CharSequence): LineIndex.Change = index.edit(start, oldEnd, newLength, text)
 }
 
-/** Colours lines. TEMPORARY stand-in: no colours until the core lexers arrive. */
-class Colorer {
-    /** Fills [colors] (one per UTF-16 unit of the line) with token colours, or leaves them. Returns false if not ready. */
-    fun color(line: Int, chars: CharArray, length: Int, colors: IntArray, theme: EditorTheme): Boolean = true
-    fun edited(firstLine: Int) {}
-    fun prepare(upTo: Int, deadlineNanos: Long): Boolean = true
+/**
+ * Colours lines with the ported Mac lexers. Lines are lexed ahead in order
+ * only as far as the screen, a few milliseconds at a time, so opening a big
+ * file never waits for colouring.
+ */
+class Colorer(private val text: CharSequence, private val lines: LineMap) {
+    var syntax: Syntax = Syntax.PLAIN
+        set(value) { field = value; reset() }
+
+    private var states = LineStates(Syntax.PLAIN, lines.count)
+    private val units = Units()
+    private val sink = ArraySink()
+
+    /** Start again, as after opening a file. */
+    fun reset() {
+        states = LineStates(if (text.length > SIZE_LIMIT) Syntax.PLAIN else syntax, lines.count)
+    }
+
+    fun edited(change: LineIndex.Change) {
+        if (states.syntax != Syntax.PLAIN && text.length > SIZE_LIMIT) return reset()
+        states.edit(change)
+    }
+
+    /** Lexes ahead so lines up to [upTo] can be coloured. Returns false if time ran out first. */
+    fun prepare(upTo: Int, deadlineNanos: Long): Boolean {
+        if (states.syntax == Syntax.PLAIN) return true
+        val target = minOf(upTo + 1, lines.count)
+        if (states.valid >= target) return true
+        states.advance(target, text, lines.index, deadlineNanos)
+        return states.valid >= target
+    }
+
+    /** Fills [colors] (one per UTF-16 unit of the line) with token colours. Returns false if the line isn't ready. */
+    fun color(line: Int, chars: CharArray, length: Int, colors: IntArray, theme: EditorTheme): Boolean {
+        if (states.syntax == Syntax.PLAIN) return true
+        if (line >= states.valid) return false
+        sink.clear()
+        states.syntax.lex(units.reset(chars, 0, minOf(length, LINE_LIMIT)), states.stateAt(line), sink)
+        for (i in 0 until sink.count) {
+            val color = theme.tokens[sink.kind(i).ordinal]
+            val end = minOf(sink.end(i), length)
+            for (j in sink.start(i) until end) colors[j] = color
+        }
+        return true
+    }
+
+    companion object {
+        /** Beyond this many UTF-16 units, files are shown as plain text, as on the Mac. */
+        const val SIZE_LIMIT = 20 shl 20
+        /** Very long lines, as in minified files, are only coloured up to here. */
+        const val LINE_LIMIT = 20_000
+    }
 }

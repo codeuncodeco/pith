@@ -34,7 +34,7 @@ import com.codeuncode.pith.editor.EditorTheme
 import com.codeuncode.pith.editor.EditorView
 
 class MainActivity : ComponentActivity() {
-    private val buffer by lazy { EditorBuffer(WELCOME) }
+    private val buffer by lazy { EditorBuffer(WELCOME).also { it.colorer.syntax = com.codeuncode.pith.core.Syntax.JAVASCRIPT } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
         val text = java.io.File(filesDir, name).readText()
         val read = System.nanoTime()
         buffer.setText(text)
+        val firstLine = text.substring(0, buffer.lines.contentEnd(0, text))
+        buffer.colorer.syntax = com.codeuncode.pith.core.Syntax.detect(name, firstLine)
         android.util.Log.i("PithSpeed", "open $name: ${text.length} units, read ${(read - started) / 1_000_000} ms, " +
             "index ${(System.nanoTime() - read) / 1_000_000} ms, ${buffer.lines.count} lines")
     }
