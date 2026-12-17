@@ -261,6 +261,47 @@ check(Set(Syntax.allCases.flatMap(\.extensions)).count == Syntax.allCases.flatMa
 
 commandChecks()
 
+// MARK: The pith command
+
+do {
+    let existing: Set<String> = ["/work/notes.txt", "/work/odd:12"]
+    func parse(_ args: [String], piped: Bool = false) -> Result<CommandLineAction, CommandLineError> {
+        Result { try PithCommandLine.parse(args, directory: "/work", inputIsPiped: piped, exists: existing.contains) }
+            .mapError { $0 as! CommandLineError }
+    }
+    func request(_ args: [String], piped: Bool = false) -> (OpenRequest, Bool, Bool)? {
+        if case .success(.open(let r, let wait, let input)) = parse(args, piped: piped) { return (r, wait, input) }
+        return nil
+    }
+    func failure(_ args: [String]) -> String? {
+        if case .failure(let error) = parse(args) { return error.description }
+        return nil
+    }
+
+    let simple = request(["notes.txt", "../other.md", "~/x.txt"])!.0
+    check(simple.files.map(\.path) == ["/work/notes.txt", "/other.md", NSHomeDirectory() + "/x.txt"], "paths made absolute: \(simple.files.map(\.path))")
+    let positioned = request(["main.c:12:5", "lib.c:7", "odd:12", "new:file"])!.0
+    check(positioned.files == [.init(path: "/work/main.c", line: 12, column: 5), .init(path: "/work/lib.c", line: 7),
+                               .init(path: "/work/odd:12"), .init(path: "/work/new:file")], "file:line:column \(positioned.files)")
+    let options = request(["-l", "40:2", "--find=TODO", "-e", "Shift_JIS", "--crlf", "-s", "py", "-w", "a.txt", "b.txt"])!
+    check(options.0.files[0] == .init(path: "/work/a.txt", line: 40, column: 2) && options.0.files[1].line == nil, "--line goes to the first file")
+    check(options.0.find == "TODO" && options.0.lineEnding == "crlf" && options.0.syntax == "python" && options.1, "options \(options)")
+    check(options.0.encoding.flatMap { TextEncoding(rawValue: $0) } == TextEncoding(name: "shift_jis"), "encoding by name")
+    check(request(["-"])!.2 && !request(["a"])!.2, "- reads standard input")
+    check(request([], piped: true)!.2, "piped input is read when no files are given")
+    check(!request(["a"], piped: true)!.2 && !request(["-n"], piped: true)!.2, "piped input left alone with files or --new")
+    check(request(["--", "-n"])!.0.files.map(\.path) == ["/work/-n"], "-- ends the options")
+    check(request(["-n", "-c"]).map { $0.0.newDocument && $0.0.clipboard && $0.0.documentCount == 2 } == true, "new and clipboard")
+    check(parse(["-h"]) == .success(.help) && parse(["--version"]) == .success(.version), "help and version")
+    check(failure(["-x"])?.contains("Unknown option -x") == true, "unknown option")
+    check(failure(["-e", "klingon", "a"])?.contains("klingon") == true, "unknown encoding")
+    check(failure(["-s", "cobol", "a"])?.contains("python") == true, "unknown language lists the known ones")
+    check(failure(["-l", "0", "a"]) != nil && failure(["-l", "4"]) != nil && failure(["-f"]) != nil, "bad values refused")
+    let round = OpenRequest(json: options.0.json)
+    check(round == options.0, "request survives JSON")
+    check(PithCommandLine.usage.contains("--wait"), "usage mentions --wait")
+}
+
 // MARK: Speed
 
 func time(_ name: String, _ body: () -> Void) {

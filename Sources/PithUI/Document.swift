@@ -17,9 +17,13 @@ public final class Document: NSDocument {
     var isReadOnly = false { didSet { editor?.documentChanged(textReplaced: false) } }
     /// The modification date the user chose to keep their version over.
     private var ignoredChange: Date?
+    /// `pith --wait` commands waiting for this document to close.
+    var waitTokens = [String]()
 
     public override init() {
         super.init()
+        // Without a type, AppKit's fileType getter asks writableTypes, which asks fileType.
+        fileType = "public.plain-text"
         let d = UserDefaults.standard
         encoding = d.string(forKey: EditorSettings.Key.newEncoding).flatMap { TextEncoding(rawValue: $0) } ?? .utf8
         lineEnding = d.string(forKey: EditorSettings.Key.newLineEnding).flatMap(LineEnding.init) ?? .lf
@@ -60,7 +64,7 @@ public final class Document: NSDocument {
     private func load(_ text: String, encoding: TextEncoding) {
         let endings = LineIndex(text as NSString).endings
         self.encoding = encoding
-        lineEnding = endings.dominant ?? .lf
+        lineEnding = endings.dominant ?? lineEnding
         hasMixedLineEndings = endings.isMixed
         if !syntaxChosenByUser { detectSyntax(text) }
         let attributes = editor?.textView?.typingAttributes ?? EditorSettings.current.attributes(zoom: 0)
@@ -98,9 +102,9 @@ public final class Document: NSDocument {
     public override var fileURL: URL? {
         didSet {
             // A new name can mean a new language, for example after the first save.
-            guard oldValue?.lastPathComponent != fileURL?.lastPathComponent, !syntaxChosenByUser, let editor else { return }
+            guard oldValue?.lastPathComponent != fileURL?.lastPathComponent, !syntaxChosenByUser else { return }
             detectSyntax(String(storage.string.prefix(200)))
-            editor.documentChanged(textReplaced: false)
+            editor?.documentChanged(textReplaced: false)
         }
     }
 
@@ -299,7 +303,12 @@ public final class Document: NSDocument {
     }
 
     @objc func reopenWithEncoding(_ sender: NSMenuItem) {
-        guard let new = (sender.representedObject as? String).flatMap { TextEncoding(rawValue: $0) }, let url = fileURL else { return }
+        (sender.representedObject as? String).flatMap { TextEncoding(rawValue: $0) }.map(reopen)
+    }
+
+    /// Reads the file again as `new`, asking first if that loses edits.
+    func reopen(with new: TextEncoding) {
+        guard let url = fileURL else { return }
         do {
             let data = try Data(contentsOf: url)
             guard let text = new.decode(data) else {
@@ -351,10 +360,31 @@ public final class Document: NSDocument {
     }
 
     @objc func chooseSyntax(_ sender: NSMenuItem) {
-        guard let new = (sender.representedObject as? String).flatMap(Syntax.init) else { return }
+        (sender.representedObject as? String).flatMap(Syntax.init).map(choose)
+    }
+
+    func choose(_ new: Syntax) {
         syntax = new
         syntaxChosenByUser = true
         editor?.documentChanged(textReplaced: false)
+    }
+
+    /// For a document with nothing on disk yet, where there is nothing to convert.
+    func setInitialEncoding(_ new: TextEncoding) { encoding = new; editor?.documentChanged(textReplaced: false) }
+    func setInitialLineEnding(_ new: LineEnding) { lineEnding = new; editor?.documentChanged(textReplaced: false) }
+
+    /// Fills an untitled document, which then counts as edited.
+    func replaceText(_ text: String) {
+        load(text, encoding: encoding)
+        if !text.isEmpty { updateChangeCount(.changeDone) }
+    }
+
+    public override func close() {
+        let tokens = waitTokens
+        waitTokens = []
+        editor?.documentWillClose()
+        super.close()
+        tokens.forEach(Self.announceClosed)
     }
 
     public override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {

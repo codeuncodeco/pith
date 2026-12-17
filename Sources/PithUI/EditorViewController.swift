@@ -16,6 +16,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     private var settings = EditorSettings.current
     private var zoom = 0.0
     private var stampedLog = false
+    /// A copy, since this controller can outlive its document.
+    private var fileVariables = FileVariables()
     private var observers = [NSObjectProtocol]()
 
     init(document: Document) {
@@ -26,10 +28,18 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     required init?(coder: NSCoder) { fatalError() }
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
+    /// The window can outlive the document, so stop reacting to settings
+    /// and theme changes, which read the document, once it closes.
+    func documentWillClose() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+    }
+
     // MARK: Building the view
 
     override func loadView() {
-        settings = EditorSettings.current.applying(document.fileVariables)
+        fileVariables = document.fileVariables
+        settings = EditorSettings.current.applying(fileVariables)
         let container = NSTextContainer(size: NSSize(width: 800, height: CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = 6
         layoutManager.textContainer = container
@@ -153,7 +163,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     // MARK: Settings
 
     private func settingsChanged() {
-        let new = EditorSettings.current.applying(document.fileVariables)
+        let new = EditorSettings.current.applying(fileVariables)
         guard new != settings else { return }
         let old = settings
         settings = new
@@ -405,7 +415,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
             textView.typingAttributes = settings.attributes(zoom: zoom)
             textView.setSelectedRange(NSRange(location: min(selection.location, document.storage.length), length: 0))
         }
-        if textReplaced { settingsChanged() }
+        if textReplaced { fileVariables = document.fileVariables; settingsChanged() }
         updateReadOnly()
         if highlighter.syntax != document.syntax { highlighter.setSyntax(document.syntax) }
         textView.syntax = document.syntax

@@ -15,6 +15,7 @@ class Pith < Formula
   def install
     system "Scripts/bundle.sh", "--native"
     prefix.install "dist/Pith.app"
+    bin.install_symlink prefix/"Pith.app/Contents/Helpers/pith"
   end
 
   def caveats
@@ -27,5 +28,6 @@ class Pith < Formula
   test do
     assert_path_exists prefix/"Pith.app/Contents/MacOS/Pith"
     system "codesign", "--verify", "--strict", prefix/"Pith.app"
+    assert_match "Usage: pith", shell_output("#{bin}/pith --help")
   end
 end

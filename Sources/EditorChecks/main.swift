@@ -17,6 +17,15 @@ func expect<T: Equatable>(_ got: T, _ want: T, _ what: String, line: UInt = #lin
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+
+/// This program has no Info.plist listing document types, so tell AppKit
+/// what the app bundle would. The first controller made becomes the shared one.
+final class ChecksDocumentController: NSDocumentController {
+    override func documentClass(forType typeName: String) -> AnyClass? { Document.self }
+    override func typeForContents(of url: URL) throws -> String { "public.plain-text" }
+    override var defaultType: String? { "public.plain-text" }
+}
+_ = ChecksDocumentController()
 // Settings used here must not touch the user's own.
 UserDefaults.standard.removePersistentDomain(forName: ProcessInfo.processInfo.processName)
 let delegate = AppDelegate()
@@ -341,6 +350,95 @@ do {   // read only, favourites, open with
     check(openWith.items.contains { $0.representedObject is URL }, "apps listed in Open With: \(openWith.items.map(\.title))")
     check(openWith.items.last?.action == #selector(Document.openWithOtherApplication), "Other… at the end")
     document.finish()
+}
+
+// MARK: The pith command, as the app sees it
+
+do {
+    func opened(_ url: URL) -> Document? {
+        let end = Date(timeIntervalSinceNow: 5)
+        while Date() < end {
+            if let d = NSDocumentController.shared.documents.first(where: { $0.fileURL?.standardizedFileURL == url.standardizedFileURL }) as? Document { return d }
+            pump()
+        }
+        return nil
+    }
+    var closed = [String]()
+    let observer = DistributedNotificationCenter.default().addObserver(forName: .init(OpenRequest.closedNotification), object: nil, queue: .main) {
+        if let token = $0.object as? String { closed.append(token) }
+    }
+
+    let url = folder.appendingPathComponent("cli.txt")
+    try Data("one\r\ntwo three\r\nfour TODO here\r\n".utf8).write(to: url)
+    var request = OpenRequest()
+    request.files = [.init(path: url.path, line: 2, column: 5)]
+    request.syntax = Syntax.python.rawValue
+    request.lineEnding = LineEnding.lf.rawValue
+    request.waitToken = "token-1"
+    delegate.perform(request)
+    if let document = opened(url) {
+        pump(0.2)
+        expect(document.syntax, .python, "--syntax")
+        expect(document.storage.string, "one\ntwo three\nfour TODO here\n", "--lf converts")
+        expect(document.view.selectedRange().location, 8, "line 2 column 5")
+        var again = OpenRequest()
+        again.files = [.init(path: url.path)]
+        again.find = "TODO"
+        delegate.perform(again)
+        pump(0.2)
+        expect(document.view.selectedRange(), NSRange(location: 19, length: 4), "--find selects the match in the open document")
+        document.finish()
+        let end = Date(timeIntervalSinceNow: 3)
+        while !closed.contains("token-1"), Date() < end { pump(0.05) }
+        check(closed.contains("token-1"), "closing announces the wait token")
+    } else {
+        check(false, "pith opens an existing file")
+    }
+
+    let fresh = folder.appendingPathComponent("fresh/new file.md")
+    try FileManager.default.createDirectory(at: fresh.deletingLastPathComponent(), withIntermediateDirectories: true)
+    var create = OpenRequest()
+    create.files = [.init(path: fresh.path)]
+    create.encoding = TextEncoding.utf16LE.rawValue
+    delegate.perform(create)
+    if let document = opened(fresh) {
+        check(!FileManager.default.fileExists(atPath: fresh.path), "nothing written before saving")
+        expect(document.syntax, .markdown, "language from the new file's name")
+        expect(document.encoding, .utf16LE, "--encoding for a new file")
+        document.type("# Hello\n")
+        check(saveSync(document) == nil, "new file saves")
+        expect(TextEncoding.utf16LE.decode(try Data(contentsOf: fresh)), "# Hello\n", "new file created on save")
+        document.finish()
+    } else {
+        check(false, "pith opens a file that doesn't exist yet")
+    }
+
+    let before = Set(NSDocumentController.shared.documents.map(ObjectIdentifier.init))
+    var piped = OpenRequest()
+    piped.text = "from a pipe\n"
+    delegate.perform(piped)
+    pump()
+    let added = NSDocumentController.shared.documents.filter { !before.contains(ObjectIdentifier($0)) }
+    if let document = added.first as? Document, added.count == 1 {
+        expect(document.storage.string, "from a pipe\n", "piped text in a new document")
+        check(document.fileURL == nil && document.isDocumentEdited, "untitled and unsaved")
+        document.finish()
+    } else {
+        check(false, "piped text opens one document, got \(added.count)")
+    }
+
+    // A plain open from the Finder still works.
+    let finderFile = folder.appendingPathComponent("finder.txt")
+    try Data("hi\n".utf8).write(to: finderFile)
+    let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenDocuments), targetDescriptor: nil,
+                                       returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    let list = NSAppleEventDescriptor.list()
+    list.insert(NSAppleEventDescriptor(fileURL: finderFile), at: 0)
+    event.setParam(list, forKeyword: keyDirectObject)
+    delegate.handleOpenDocuments(event, withReply: NSAppleEventDescriptor.null())
+    if let document = opened(finderFile) { expect(document.storage.string, "hi\n", "Finder open"); document.finish() }
+    else { check(false, "Finder open") }
+    DistributedNotificationCenter.default().removeObserver(observer)
 }
 
 // MARK: Column selection with Option-drag
