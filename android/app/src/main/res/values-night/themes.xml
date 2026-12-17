@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Pith" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1C1D20</item>
+    </style>
+</resources>
