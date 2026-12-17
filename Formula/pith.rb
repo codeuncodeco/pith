@@ -1,12 +1,12 @@
 # For a Homebrew tap. It builds on your Mac, so no downloaded app is involved
 # and Gatekeeper has nothing to object to.
 #
-# Before publishing, replace OWNER and fill in sha256 for the release:
+# Before publishing, fill in sha256 for the release:
 #   curl -L <url> | shasum -a 256
 class Pith < Formula
   desc "Small, fast, native text editor"
-  homepage "https://github.com/OWNER/pith"
-  url "https://github.com/OWNER/pith/archive/refs/tags/v0.1.0.tar.gz"
+  homepage "https://github.com/codeuncodeco/pith"
+  url "https://github.com/codeuncodeco/pith/archive/refs/tags/v0.1.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "BSD-3-Clause"
 
