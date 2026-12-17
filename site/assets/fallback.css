@@ -1,0 +1,59 @@
+/* Loaded only when JavaScript is off, because Tailwind's CDN build needs it.
+   A plain, readable single column using the same tokens as site.css.
+   A compiled Tailwind stylesheet would make this file unnecessary. */
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: rgb(var(--canvas));
+  color: rgb(var(--ink));
+  font: 1.0625rem/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+header > div, main > section, main > section > div, footer > div {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 2rem 1.25rem;
+}
+main > section > div { padding: 0; }
+header > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 2rem; padding-block: 1rem; }
+header, footer, main > section[class*="border-"] { border-color: rgb(var(--line)); border-style: solid; border-width: 0; }
+header { border-bottom-width: 1px; }
+footer { border-top-width: 1px; background: rgb(var(--surface)); }
+main > section[class*="bg-surface"] { background: rgb(var(--surface)); }
+header ul, footer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+header a[aria-label] { display: inline-flex; align-items: center; gap: 0.75rem; font-weight: 600; font-size: 1.125rem; color: rgb(var(--ink)); text-decoration: none; }
+header img { width: 36px; height: 36px; }
+footer ul { flex-direction: column; }
+h1 { font-size: clamp(2.25rem, 6vw, 3.75rem); line-height: 1.1; letter-spacing: -0.02em; margin: 0.5rem 0 1rem; }
+h2 { font-size: clamp(1.75rem, 4vw, 2.25rem); line-height: 1.2; margin: 1rem 0 0.75rem; }
+h3 { font-size: 1.25rem; margin: 1.5rem 0 0.5rem; }
+p, li, dd { max-width: 68ch; }
+a { color: rgb(var(--link)); text-underline-offset: 2px; }
+a:hover { text-decoration: none; }
+img { max-width: 100%; height: auto; }
+figure { margin: 2rem 0; }
+pre, code, kbd { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+pre {
+  overflow-x: auto;
+  padding: 1rem;
+  border: 1px solid rgb(var(--line));
+  border-radius: 0.75rem;
+  background: rgb(var(--canvas));
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.6rem 1rem; text-align: left; border-bottom: 1px solid rgb(var(--line)); vertical-align: top; }
+thead th { color: rgb(var(--muted)); font-size: 0.9rem; }
+dl > div { padding: 0.75rem 0; border-bottom: 1px solid rgb(var(--line)); }
+dt { font-weight: 600; }
+dd { margin: 0; color: rgb(var(--muted)); }
+main ul { padding-left: 1.25rem; }
+[class*="text-muted"] { color: rgb(var(--muted)); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+a.sr-only:focus { position: fixed; top: 1rem; left: 1rem; width: auto; height: auto; padding: 0.75rem 1rem; margin: 0; clip: auto; background: rgb(var(--link)); color: rgb(var(--on-link)); z-index: 50; }
+a[class*="min-h-12"], a[class*="min-h-11"] { display: inline-flex; align-items: center; min-height: 2.75rem; }
+a[class*="min-h-12"][class*="rounded-xl"] { min-height: 3rem; padding-inline: 1.5rem; border: 1px solid rgb(var(--edge)); border-radius: 0.75rem; font-weight: 600; text-decoration: none; margin: 0.25rem 0.5rem 0.25rem 0; }
+a[class*="bg-link"] { background: rgb(var(--link)); color: rgb(var(--on-link)); border-color: transparent; }

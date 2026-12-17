@@ -1,0 +1,114 @@
+<!doctype html>
+<html class="no-js" lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <script>document.documentElement.className = document.documentElement.className.replace('no-js', 'js');</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Page not found · Pith</title>
+  <meta name="description" content="This page does not exist on the Pith website.">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161719" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="license" href="https://github.com/codeuncodeco/pith/blob/main/LICENSE">
+  <link rel="stylesheet" href="/assets/site.css">
+  <!-- Tailwind's CDN build makes its CSS with JavaScript. Without JS, this keeps the page readable. -->
+  <noscript><link rel="stylesheet" href="/assets/fallback.css"></noscript>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'media',
+      theme: {
+        extend: {
+          colors: {
+            canvas: 'rgb(var(--canvas) / <alpha-value>)',
+            surface: 'rgb(var(--surface) / <alpha-value>)',
+            ink: 'rgb(var(--ink) / <alpha-value>)',
+            muted: 'rgb(var(--muted) / <alpha-value>)',
+            line: 'rgb(var(--line) / <alpha-value>)',
+            edge: 'rgb(var(--edge) / <alpha-value>)',
+            accent: 'rgb(var(--accent) / <alpha-value>)',
+            link: 'rgb(var(--link) / <alpha-value>)',
+            'on-link': 'rgb(var(--on-link) / <alpha-value>)',
+          },
+          fontFamily: {
+            sans: ['system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+            mono: ['ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', 'monospace'],
+          },
+          maxWidth: { prose: '68ch' },
+        },
+      },
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/vue@3.5.47/dist/vue.global.prod.js" integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug" crossorigin="anonymous"></script>
+  <script defer src="/assets/app.js"></script>
+
+</head>
+<body class="bg-canvas text-ink font-sans antialiased leading-relaxed">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-link focus:px-4 focus:py-3 focus:text-on-link">Skip to main content</a>
+
+  <header class="border-b border-line" data-site-header>
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-5 py-4 sm:px-8">
+      <a href="/" class="flex min-h-11 items-center gap-3 rounded-lg font-semibold tracking-tight text-ink" aria-label="Pith, home">
+        <img src="/icon-192.png" width="36" height="36" alt="" class="h-9 w-9">
+        <span class="text-lg">Pith</span>
+      </a>
+      <nav aria-label="Main">
+        <ul class="-mx-3 flex flex-wrap items-center text-[0.95rem]">
+          <li><a class="inline-flex min-h-11 items-center rounded-lg px-3 text-muted transition-colors hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink" href="/#features">Features</a></li>
+          <li><a class="inline-flex min-h-11 items-center rounded-lg px-3 text-muted transition-colors hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink" href="/#how">How it works</a></li>
+          <li><a class="inline-flex min-h-11 items-center rounded-lg px-3 text-muted transition-colors hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink" href="/#command">Terminal</a></li>
+          <li><a class="inline-flex min-h-11 items-center rounded-lg px-3 text-muted transition-colors hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink" href="/parity/">Notepad2</a></li>
+          <li><a class="inline-flex min-h-11 items-center rounded-lg px-3 text-muted transition-colors hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink" href="/#install">Install</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="focus:outline-none">
+    <section aria-labelledby="nf-title" class="mx-auto max-w-3xl px-5 py-20 sm:px-8 sm:py-28">
+      <p class="font-mono text-sm text-muted">404</p>
+      <h1 id="nf-title" class="mt-2 text-4xl font-bold tracking-tight sm:text-5xl">This page isn't here.</h1>
+      <p class="mt-6 max-w-prose text-lg text-muted">The address may have a typo, or the page may have moved. These are the pages that do exist:</p>
+      <ul class="mt-8 space-y-2 text-lg">
+        <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="/">Pith, the home page</a></li>
+        <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="/#install">How to install Pith</a></li>
+        <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="/parity/">Every Notepad2 command, mapped</a></li>
+        <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="/sitemap/">Sitemap</a></li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-line bg-surface" data-site-footer>
+    <div class="mx-auto grid max-w-6xl gap-8 px-5 py-12 text-[0.95rem] text-muted sm:px-8 md:grid-cols-[2fr_1fr_1fr]">
+      <div class="max-w-prose space-y-3">
+        <p><strong class="font-semibold text-ink">Pith</strong> is free and open source under the
+          <a class="text-link underline underline-offset-2 hover:no-underline" href="https://github.com/codeuncodeco/pith/blob/main/LICENSE" rel="license">BSD 3-Clause licence</a>.</p>
+        <p>Inspired by <a class="text-link underline underline-offset-2 hover:no-underline" href="https://www.flos-freeware.ch">Notepad2</a> by Florian Balmer.
+          Pith is a separate project, not affiliated with or endorsed by its author.</p>
+        <p>Page last updated <time datetime="2026-12-17">17 December 2026</time>.</p>
+      </div>
+      <nav aria-label="Project">
+        <h2 class="mb-2 text-sm font-semibold uppercase tracking-wider text-ink">Project</h2>
+        <ul class="space-y-1">
+          <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="https://github.com/codeuncodeco/pith">Source code on GitHub</a></li>
+          <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="https://github.com/codeuncodeco/pith/issues">Report a problem</a></li>
+          <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="/parity/">Notepad2 parity list</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Site">
+        <h2 class="mb-2 text-sm font-semibold uppercase tracking-wider text-ink">Site</h2>
+        <ul class="space-y-1">
+          <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="/sitemap/">Sitemap</a></li>
+          <li><a class="inline-flex min-h-11 items-center text-link underline underline-offset-2 hover:no-underline" href="https://codeuncode.com/">Made by codeuncode</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

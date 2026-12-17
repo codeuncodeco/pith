@@ -3,3 +3,5 @@ dist/
 .DS_Store
 # Flo's original source archive: https://www.flos-freeware.ch
 notepad2_*_src.zip
+node_modules/
+.wrangler/

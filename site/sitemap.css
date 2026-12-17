@@ -1,0 +1,31 @@
+/* Theme for sitemap.xml when a person opens it. Crawlers ignore this file.
+   Same tokens as assets/site.css. CSS can't make these addresses clickable;
+   the page for people is /sitemap/. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --fg: #24262b; --muted: #5a606a; --line: #e4e6ea; --accent: #2459b3;
+  display: block;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161719; --fg: #e6e7ea; --muted: #a0a6af; --line: #2c2e33; --accent: #86aef0; }
+}
+:root::before { content: "Pith sitemap"; display: block; font-size: 2rem; font-weight: 700; line-height: 1.2; }
+:root::after {
+  content: "This file lists the pages for search engines. The version for people, with links, is at /sitemap/";
+  display: block; margin-top: 2rem; color: var(--muted);
+}
+url, sitemap {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1.5rem;
+  padding: 0.75rem 0; border-bottom: 1px solid var(--line);
+}
+url:first-of-type, sitemap:first-of-type { margin-top: 1.5rem; border-top: 1px solid var(--line); }
+url > *, sitemap > * { display: none; }
+url > loc, sitemap > loc { display: block; overflow-wrap: anywhere; color: var(--accent); }
+url > lastmod, sitemap > lastmod { display: block; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+url > lastmod::before, sitemap > lastmod::before { content: "Updated "; }

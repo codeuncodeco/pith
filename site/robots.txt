@@ -1,0 +1,6 @@
+# TODO(needs-you): decide which AI crawlers may read this site (search, user
+# fetches, training). Nothing AI-specific is set, so every crawler is allowed.
+User-agent: *
+Allow: /
+
+Sitemap: https://pith.codeuncode.com/sitemap.xml

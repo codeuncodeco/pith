@@ -1,8 +1,25 @@
 name: CI
+# Website-only changes don't need the macOS build; deploy-site.yml handles those.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'site/**'
+      - 'site-src/**'
+      - 'Scripts/build-site.py'
+      - 'wrangler.jsonc'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-site.yml'
   pull_request:
+    paths-ignore:
+      - 'site/**'
+      - 'site-src/**'
+      - 'Scripts/build-site.py'
+      - 'wrangler.jsonc'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-site.yml'
 permissions:
   contents: read
 jobs:
