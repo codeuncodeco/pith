@@ -8,9 +8,13 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
+    # Mac minutes are costly on a private repo; a stuck run stops here.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: swift run -c release CoreChecks
       - run: swift run EditorChecks
+        timeout-minutes: 15
       - run: Scripts/bundle.sh
       - run: codesign --verify --strict dist/Pith.app
+      - run: dist/Pith.app/Contents/Helpers/pith --help
