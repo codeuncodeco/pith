@@ -72,7 +72,7 @@ fun EditorScreen(vm: PithViewModel, files: FileActions = rememberFileActions(vm)
                 Box(Modifier.windowInsetsPadding(WindowInsets.statusBars)) { TopBar(vm, files, wide) }
                 if (vm.findVisible) FindBar(vm)
                 Editor(vm, files, Modifier.weight(1f).fillMaxWidth())
-                if (vm.settings.keyRow && !hardwareKeyboard && WindowInsets.isImeVisible) KeyRow(vm)
+                if (vm.settings.keyRow && !hardwareKeyboard && WindowInsets.isImeVisible && !vm.finder.fieldFocused) KeyRow(vm)
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 56.dp))
         }
@@ -103,6 +103,9 @@ private fun Editor(vm: PithViewModel, files: FileActions, modifier: Modifier) {
                 view.placeholder = "Start typing, or open a file"
                 view.onZoom = { size -> s.textSize = size }
                 view.onShortcut = { key, shift, alt -> shortcut(vm, files, key, shift, alt) }
+                // With a keyboard or D-pad, start in the text rather than on the file name.
+                // Not in touch mode, where focusing could pop up the on-screen keyboard.
+                view.post { if (!view.isInTouchMode) view.requestFocus() }
             }
         },
         update = { view ->
@@ -114,6 +117,7 @@ private fun Editor(vm: PithViewModel, files: FileActions, modifier: Modifier) {
             view.insertSpaces = s.insertSpaces
             view.autoIndent = s.autoIndent
             view.highlightCurrentLine = s.highlightCurrentLine
+            view.matchBraces = s.matchBraces
             view.lineEnding = doc.lineEnding.string
             // Autocorrect helps prose and gets in the way of code.
             view.isCode = doc.syntax != Syntax.PLAIN && doc.syntax != Syntax.MARKDOWN && !s.suggestionsInCode

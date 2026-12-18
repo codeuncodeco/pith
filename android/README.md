@@ -22,8 +22,12 @@ files arrive through the system's own file picker and share sheet.
 - **Typing:** a row of keys above the on-screen keyboard for Tab, arrows, brackets
   and symbols. Autocorrect is on for plain text and Markdown and off for code.
 - **Keyboards and mice:** arrows, Ctrl shortcuts and drag to select, as on a desktop.
-- **TalkBack:** the editor reads by character, word, line and paragraph, and works
-  at 200% text size.
+- **TalkBack:** the editor is a text field to TalkBack, Switch Access and Voice Access:
+  it reads by character, word, line and paragraph, echoes typing, and selects, cuts,
+  copies and pastes. Magnifiers and Select to Speak can find each character. Big files
+  show screen readers the few thousand characters around the caret, which follow it.
+  Works at 200% text size. Tab types a tab, so Ctrl+Tab (or Esc, then Tab) leaves
+  the editor.
 
 Left for later: column editing, Modify Lines, Align, favourites, printing, editable
 colours, and tabs or split view.
@@ -37,6 +41,10 @@ cd android
 ./gradlew :core:test          # the core against the Mac version's fixtures
 ./gradlew :app:assembleDebug  # app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Debug builds carry on-device checks: `ImeCheckActivity` (keyboards) and
+`A11yCheckActivity` (accessibility), plus `A11yProbeService`, a stand-in for
+TalkBack on emulators without it. Each file says how to run it.
 
 `Scripts/android-release.sh` builds a signed release. The signing key never lives
 in this repo; without it, release builds use the debug key and are for testing only.

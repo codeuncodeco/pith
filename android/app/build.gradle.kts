@@ -70,4 +70,5 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.icons.core)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    testImplementation(libs.junit)
 }

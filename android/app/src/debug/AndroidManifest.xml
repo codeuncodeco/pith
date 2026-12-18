@@ -1,7 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Debug builds only: compares Pith's keyboard handling with Android's own text field. -->
+    <!-- Debug builds only: compares Pith's keyboard handling with Android's own text field,
+         and checks the editor's accessibility without TalkBack. -->
     <application>
         <activity android:name=".ImeCheckActivity" android:exported="true" />
+        <activity android:name=".A11yCheckActivity" android:exported="true" />
+        <service
+            android:name=".A11yProbeService"
+            android:label="Pith accessibility probe (debug)"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/a11y_probe" />
+        </service>
     </application>
 </manifest>
