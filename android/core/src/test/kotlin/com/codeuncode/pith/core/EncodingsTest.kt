@@ -8,47 +8,18 @@ class EncodingsTest {
     private val fixtures = Fixtures.load("encodings.json")
 
     /**
-     * Mac encodings this port leaves out on the desktop JVM, because no Java
-     * charset converts them exactly as the Mac does. Each is explained in
+     * Mac encodings this port leaves out, on every Java runtime, because
+     * nothing converts them exactly as the Mac does. Each is explained in
      * android/docs/encodings.md. Nothing else may be missing.
      */
-    private val unavailableOnJvm = mapOf(
-        "cp10004" to "Mac Arabic: Apple wraps directional characters in bidi overrides",
-        "cp10005" to "Mac Hebrew: Apple wraps directional characters in bidi overrides",
+    private val unavailable = mapOf(
+        "cp10004" to "Mac Arabic: Apple wraps runs of characters in bidi overrides, so bytes don't convert one by one",
+        "cp10005" to "Mac Hebrew: the same",
         "cp10001" to "Mac Japanese: Apple's additions to Shift_JIS",
         "cp10002" to "Mac Chinese Traditional: Apple's additions to Big5",
         "cp10003" to "Mac Korean: Apple's additions to EUC-KR",
         "cp10008" to "Mac Chinese Simplified: Apple's additions to GB2312, and A1E9 is ¢",
-        "cp861" to "DOS-861: the Mac refuses bytes the fixtures can't pin down",
-        "cp37" to "EBCDIC 037: Java's IBM037 swaps LF (0x25) and NEL (0x15)",
     )
-
-    /**
-     * Where the Mac converts something this port refuses: bytes the Mac reads
-     * as a character the platform's charset has elsewhere or not at all (see
-     * `macDefines` in TextEncoding.TABLE), and the characters it then can't
-     * write. Only a refusal is allowed here, never other text or other bytes.
-     * Each is explained in android/docs/encodings.md.
-     */
-    private class KnownDifference(bytes: String, val characters: String = "") {
-        val bytes: Set<Int> = bytes.split(" ").filter { it.isNotEmpty() }.map { it.toInt(16) }.toSet()
-    }
-
-    private val knownDifferences = mapOf(
-        "cp10082" to KnownDifference("bd db", "€"),           // Mac Croatian: Ω U+03A9 and € where Java has U+2126 and ¤
-        "cp10079" to KnownDifference("bd db", "€"),           // Mac Icelandic: the same
-        "cp10010" to KnownDifference("af bf bd db de df", "€"), // Mac Romanian: the same, and Ș ș Ț ț with commas below
-        "cp10081" to KnownDifference("bd f5"),                // Mac Turkish: Ω U+03A9, and U+F8A0 which Java lacks
-        "cp10017" to KnownDifference("ff", "€"),              // Mac Ukrainian: € where Java has ¤
-        "cp10007" to KnownDifference("a2 b6 ff", "€"),        // Mac Cyrillic: Ґ ґ € where Java has ¢ ∂ ¤
-        "cp10006" to KnownDifference("9c af ff", "€"),        // Mac Greek: € · and a soft hyphen where Java has a soft hyphen, ΄ and nothing
-        "cp20866" to KnownDifference("95"),                   // KOI8-R: • U+2022 where Java has ∙ U+2219
-        "cp28603" to KnownDifference("ff"),                   // ISO-8859-13: ´ U+00B4 where Java has ’ U+2019
-        "cp863" to KnownDifference("e6"),                     // DOS-863: μ U+03BC where Java has µ U+00B5
-        "cp862" to KnownDifference("e6"),                     // DOS-862: the same
-    )
-
-    private val onAndroid = System.getProperty("java.vendor", "").contains("Android")
 
     private fun available(raw: String) = TextEncoding.fromRaw(raw) != null
 
@@ -62,8 +33,8 @@ class EncodingsTest {
         m.check(ours == theirs) { "list differs:\n   ours   $ours\n   theirs $theirs" }
         for (e in want) {
             val raw = e["raw"]!!.str
-            if (!onAndroid) m.check(available(raw) || raw in unavailableOnJvm) { "$raw is missing without a reason" }
-            m.check(!(available(raw) && raw in unavailableOnJvm)) { "$raw is available, but listed as unavailable" }
+            m.check(available(raw) || raw in unavailable) { "$raw is missing without a reason" }
+            m.check(!(available(raw) && raw in unavailable)) { "$raw is available, but listed as unavailable" }
         }
         // Every code page in the table is one the Mac offers.
         m.check(TextEncoding.TABLE.map { it.raw }.toSet() == want.filter { !it["unicode"]!!.bool }.map { it["raw"]!!.str }.toSet()) { "table differs" }
@@ -83,28 +54,6 @@ class EncodingsTest {
         m.assertNone()
     }
 
-    /** Which known differences the fixtures showed, so none is listed without cause. */
-    private val seenBytes = HashSet<String>()
-    private val seenCharacters = HashSet<String>()
-
-    private fun knownDecode(raw: String, hex: String, got: String?, want: String?): Boolean {
-        val bytes = knownDifferences[raw]?.bytes ?: return false
-        val hit = hexToBytes(hex).map { it.toInt() and 0xff }.filter { it in bytes }
-        if (got != null || want == null || hit.isEmpty()) return false
-        hit.forEach { seenBytes += "$raw %02x".format(it) }
-        return true
-    }
-
-    private fun knownEncode(raw: String, text: String, got: String?, want: String?): Boolean {
-        val characters = knownDifferences[raw]?.characters ?: return false
-        if (got != null || want == null || text.none { it in characters }) return false
-        seenCharacters += raw
-        return true
-    }
-
-    private fun knownUnsupported(raw: String, got: String?, want: String?) =
-        want == null && got != null && got in (knownDifferences[raw]?.characters ?: "")
-
     @Test fun decodeMatchesMac() {
         val m = Mismatches("decoding", limit = 60)
         for (entry in fixtures["decode"]!!.arr) {
@@ -114,13 +63,10 @@ class EncodingsTest {
                 val hex = case.arr[0].str
                 val want = case.arr[1].strOrNull()
                 val got = encoding.decode(hexToBytes(hex))
-                if (got != want && knownDecode(raw, hex, got, want)) continue
                 m.check(got == want) { "$raw decode $hex: ${got.debug()}, want ${want.debug()}" }
             }
         }
         m.assertNone()
-        val listed = knownDifferences.flatMap { (raw, d) -> d.bytes.map { "$raw %02x".format(it) } }.toSet()
-        assertEquals("known byte differences the fixtures show", listed, seenBytes)
     }
 
     @Test fun encodeMatchesMac() {
@@ -132,17 +78,13 @@ class EncodingsTest {
                 val text = case.arr[0].str
                 val want = case.arr[1].strOrNull()
                 val got = encoding.encode(text)?.toHex()
-                if (got != want && knownEncode(raw, text, got, want)) continue
                 m.check(got == want) { "$raw encode ${text.debug()}: $got, want $want" }
                 val unsupported = encoding.firstUnsupportedCharacter(text)
                 val wantUnsupported = case.arr[2].strOrNull()
-                if (unsupported != wantUnsupported && knownUnsupported(raw, unsupported, wantUnsupported)) continue
                 m.check(unsupported == wantUnsupported) { "$raw first unsupported in ${text.debug()}: ${unsupported.debug()}, want ${wantUnsupported.debug()}" }
             }
         }
         m.assertNone()
-        assertEquals("known character differences the fixtures show",
-            knownDifferences.filter { it.value.characters.isNotEmpty() }.keys, seenCharacters)
     }
 
     @Test fun byNameMatchesMac() {
@@ -172,6 +114,50 @@ class EncodingsTest {
             m.check(v == want) { "${o["bytes"]!!.str}: $v, want $want" }
         }
         m.assertNone()
+    }
+
+    /**
+     * Conversions the Mac does that the fixtures don't reach, found with
+     * Scripts/make-codepage-tables.swift and by comparing every one- and
+     * two-byte code of the multi-byte pages with the Mac.
+     */
+    @Test fun tablesAreTheMacs() {
+        fun encode(raw: String, text: String) = TextEncoding.fromRaw(raw)!!.encode(text)?.toHex()
+        fun decode(raw: String, hex: String) = TextEncoding.fromRaw(raw)!!.decode(hexToBytes(hex))
+        // Where Java's or ICU's tables differ from the Mac's.
+        assertEquals("25", encode("cp37", "\n"))
+        assertEquals("15", encode("cp37", "\u0085"))
+        assertEquals("\u20AC", decode("cp10007", "ff"))
+        assertEquals("\u2022", decode("cp20866", "95"))
+        assertEquals(null, decode("cp863", "1a"))
+        assertEquals(null, decode("cp1250", "81"))
+        // The Mac writes these, but reads the bytes back as something else
+        // (IJ, €, a control character, an undefined byte), so the port refuses them.
+        assertEquals(null, encode("cp28594", "\u0132"))
+        assertEquals("\u0132", TextEncoding.fromRaw("cp28594")!!.firstUnsupportedCharacter("a\u0132"))
+        assertEquals(null, encode("cp1255", "\u0080"))
+        assertEquals(null, encode("cp863", "\u001A"))
+        assertEquals(null, encode("cp861", "\u00D3"))
+        // Multi-byte code pages, where Java's or ICU's charsets differ from the Mac's tables.
+        assertEquals("\u20AC", decode("cp936", "a2e3"))
+        assertEquals("a2e3", encode("cp936", "\u20AC"))
+        assertEquals(null, decode("cp936", "80"))
+        assertEquals("\u2295", decode("cp936", "a892"))
+        assertEquals("a8bc", encode("cp936", "\u1E3F"))
+        assertEquals("\u001A\u001C\u007F", decode("cp932", "1a1c7f"))
+        assertEquals(null, encode("cp932", "\u00A5"))   // Java writes ¥ as a backslash
+        assertEquals("\u2609", decode("cp950", "a1f3"))
+        assertEquals(null, decode("cp950", "80"))
+        assertEquals(null, decode("cp949", "fea1"))
+        assertEquals(null, decode("cp54936", "a3a0"))
+        assertEquals(null, encode("cp54936", "\uE78D"))  // the Mac writes it as A6D9, which it reads as U+FE10
+        // Every table is a one-to-one mapping of the bytes it defines.
+        for (e in TextEncoding.allCases) {
+            if (e.isUnicode || e.charset != null) continue
+            val bytes = ByteArray(256) { it.toByte() }.filter { e.decode(byteArrayOf(it)) != null }.toByteArray()
+            val text = e.decode(bytes)!!
+            assertEquals(e.rawValue, bytes.toHex(), e.encode(text)!!.toHex())
+        }
     }
 
     @Test fun unicodeAndWesternAreAlwaysThere() {

@@ -30,6 +30,7 @@ class EditorInputConnection(private val view: EditorView) : BaseInputConnection(
     }
 
     override fun closeConnection() {
+        super.closeConnection()
         view.batchDepth = 0
         buffer.finishComposing()
         if (view.connection === this) view.connection = null
@@ -60,8 +61,9 @@ class EditorInputConnection(private val view: EditorView) : BaseInputConnection(
         // A window around the selection: enough for keyboards that check it, never the whole file.
         val from = max(0, buffer.selectionStart - 2000)
         val to = min(text.length, buffer.selectionEnd + 2000)
+        val window = text.substring(from, to)     // read before apply {}, where `text` means ExtractedText.text
         return ExtractedText().apply {
-            this.text = text.substring(from, to)
+            this.text = window
             startOffset = from
             partialStartOffset = -1
             partialEndOffset = -1

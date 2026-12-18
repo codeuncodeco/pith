@@ -188,6 +188,8 @@ class CommandChecksTest {
         assertEquals(listOf(TextRange(2, 1), TextRange(5, 1)), all("[[:^alnum:]]", "ab 12 cd"))
         assertEquals(listOf(TextRange(1, 2)), all("\\U0001F44B", "a👋b"))
         assertEquals(listOf(TextRange(0, 0)), all("^", ""))
+        // Never between the CR and LF of a CR LF (Android's ICU would match there).
+        assertEquals(listOf(TextRange(0, 0), TextRange(3, 0), TextRange(5, 0)), all("^", "a\r\nb\nc"))
         assertEquals(listOf(TextRange(1, 1)), all("[^a]", "ab"))
         assertEquals(listOf(TextRange(0, 1)), all("[]a]", "]"))
         assertEquals(listOf(TextRange(0, 2)), all("\\Q^[\\E", "^["))

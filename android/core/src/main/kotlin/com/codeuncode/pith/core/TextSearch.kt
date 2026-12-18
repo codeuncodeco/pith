@@ -119,14 +119,21 @@ object IcuRegex {
         "cntrl" to "\\p{Cntrl}", "graph" to "\\p{Graph}", "print" to "\\p{Print}", "word" to "\\w",
     )
 
+    /** What `^` outside a class becomes; see [translate]. */
+    private const val LINE_START = "(?:^|\\A)(?!(?<=\\r)\\n)"
+
     /**
-     * Rewrites what java.util.regex on the desktop JVM takes differently from ICU:
-     *  - `^` outside a class becomes `(?:^|\A)`: in multi-line mode Java's `^`
-     *    never matches at the end of the text, not even in empty text, where ICU's does;
+     * Rewrites what java.util.regex on the desktop JVM, or Android's ICU, takes
+     * differently from NSRegularExpression on the Mac:
+     *  - `^` outside a class becomes [LINE_START]: in multi-line mode Java's `^`
+     *    never matches at the end of the text, not even in empty text, where the
+     *    Mac's does; and Android's matches between the CR and LF of a CR LF,
+     *    where the Mac's and Java's don't;
      *  - POSIX classes such as `[[:alpha:]]`, and `[:alpha:]` alone (an ICU set);
-     *  - `\UHHHHHHHH`, which becomes `\x{HHHHHHHH}`.
-     * Everything else is left as it is. The result means the same to ICU, so
-     * Android (whose java.util.regex is ICU) gets the same answers.
+     *  - `\UHHHHHHHH`, which becomes `\x{H…}` without leading zeros, as
+     *    Android's ICU allows at most six digits there.
+     * Everything else is left as it is. The result means the same to both
+     * engines, so the desktop and Android get the Mac's answers.
      */
     internal fun translate(pattern: String): String {
         if (pattern.indexOf('^') < 0 && pattern.indexOf("[:") < 0 && pattern.indexOf("\\U") < 0) return pattern
@@ -144,7 +151,8 @@ object IcuRegex {
                 val n = pattern[i + 1]
                 if (n == 'Q') { quoted = true; out.append("\\Q"); i += 2; continue }
                 if (n == 'U' && i + 10 <= pattern.length && (i + 2 until i + 10).all { pattern[it].code < 128 && Character.digit(pattern[it], 16) >= 0 }) {
-                    out.append("\\x{").append(pattern, i + 2, i + 10).append('}')
+                    val digits = pattern.substring(i + 2, i + 10).trimStart('0').ifEmpty { "0" }
+                    out.append("\\x{").append(digits).append('}')
                     i += 10
                     continue
                 }
@@ -174,7 +182,7 @@ object IcuRegex {
                     if (i < pattern.length && pattern[i] == ']') { out.append(']'); i++ }
                 }
                 ']' -> { if (depth > 0) depth--; out.append(c); i++ }
-                '^' -> { out.append(if (depth == 0) "(?:^|\\A)" else "^"); i++ }
+                '^' -> { out.append(if (depth == 0) LINE_START else "^"); i++ }
                 else -> { out.append(c); i++ }
             }
         }
@@ -216,16 +224,38 @@ object TextSearch {
             return false
         }
 
-        /** Every match within `[start, end)`, until [each] returns false. */
+        /**
+         * Every match within `[start, end)`, until [each] returns false.
+         *
+         * Matches are found one after another with `find()`, setting the region
+         * again only where ICU and java.util.regex would differ (around surrogate
+         * pairs). Setting the region hands the whole text to the regex engine
+         * again, which on Android copies it: once per match made counting the
+         * matches in a 10 MB file take minutes.
+         */
         fun forEach(start: Int, end: Int, each: (Matcher) -> Boolean) {
             var from = start
-            while (from <= end) {
-                if (!first(from, end)) return
+            if (from > end) return
+            m.region(from, end)
+            while (true) {
+                if (!m.find()) return
+                if (insidePair(m.start()) && m.start() != from) {
+                    // ICU never starts a match there (unless asked to search from there): look again from the next unit.
+                    from = m.start() + 1
+                    if (from > end || !first(from, end)) return
+                }
                 if (!each(m)) return
-                val e = m.end()
-                from = if (m.start() < e) e
-                else if (e + 1 < text.length && Character.isHighSurrogate(text[e]) && Character.isLowSurrogate(text[e + 1])) e + 2
-                else e + 1
+                val s = m.start(); val e = m.end()
+                if (s < e) { from = e; continue }
+                // After an empty match find() moves on by one unit; ICU by a whole character.
+                if (e + 1 < text.length && Character.isHighSurrogate(text[e]) && Character.isLowSurrogate(text[e + 1])) {
+                    from = e + 2
+                    if (from > end) return
+                    m.region(from, end)
+                } else {
+                    from = e + 1
+                    if (from > end) return
+                }
             }
         }
 

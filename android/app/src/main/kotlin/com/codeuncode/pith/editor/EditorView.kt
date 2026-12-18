@@ -59,6 +59,13 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
 
     var onStateChanged: (() -> Unit)? = null
 
+    /** Shown faintly while the document is empty. */
+    var placeholder: String? = null
+        set(value) { field = value; invalidate() }
+
+    var highlightCurrentLine = true
+        set(value) { field = value; invalidate() }
+
     private val density = resources.displayMetrics.density
     private fun dp(v: Float) = v * density
 
@@ -66,7 +73,13 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
 
     /** Text size in sp; pinch to change. */
     var textSizeSp = 14f
-        set(value) { field = value.coerceIn(8f, 40f); applyTextSize() }
+        set(value) {
+            val v = value.coerceIn(8f, 40f)
+            if (v == field) return
+            field = v
+            applyTextSize()
+            onZoom?.invoke(v)
+        }
 
     val layouts = LineLayouts(buffer)
     private val paint get() = layouts.paint
@@ -78,11 +91,19 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
     private val textPadding get() = dp(8f)
     private val textLeft get() = gutterWidth + textPadding
 
+    /**
+     * Pith brings its own monospace font: some phones' font settings (OnePlus,
+     * for one) swap Android's monospace font for a proportional one.
+     */
+    private val mono: Typeface = runCatching { resources.getFont(com.codeuncode.pith.R.font.jetbrains_mono) }.getOrDefault(Typeface.MONOSPACE)
+
     private fun applyTextSize() {
         val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSizeSp, resources.displayMetrics)
-        paint.typeface = Typeface.MONOSPACE
+        paint.typeface = mono
+        // Ligatures would join characters such as != into one shape, so the caret couldn't sit between them.
+        paint.fontFeatureSettings = "'calt' 0, 'liga' 0"
         paint.textSize = px
-        gutterPaint.typeface = Typeface.MONOSPACE
+        gutterPaint.typeface = mono
         gutterPaint.textSize = px * 0.85f
         gutterPaint.textAlign = Paint.Align.RIGHT
         val fm = paint.fontMetrics
@@ -283,10 +304,11 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         while (line < count && y < height) {
             val layout = layouts.get(line)
             val h = layout.rows * lineHeight
-            if (line == caretLine && selStart == selEnd) {
+            if (highlightCurrentLine && line == caretLine && selStart == selEnd) {
                 fill.color = t.currentLine
                 canvas.drawRect(0f, y, width.toFloat(), y + h, fill)
             }
+            drawMarks(canvas, layout, y, selStart == selEnd)
             drawSelection(canvas, layout, y, selStart, selEnd)
             drawText(canvas, layout, y)
             if (showLineNumbers) drawLineNumber(canvas, line, y, line == caretLine)
@@ -298,7 +320,17 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
             fill.color = t.separator
             canvas.drawRect(gutterWidth - dp(1f), 0f, gutterWidth, height.toFloat(), fill)
         }
+        drawPlaceholder(canvas)
         drawCaretAndHandles(canvas)
+    }
+
+    private fun drawPlaceholder(canvas: Canvas) {
+        val hint = placeholder ?: return
+        if (buffer.text.length != 0) return
+        val color = paint.color
+        paint.color = theme.gutterText
+        canvas.drawText(hint, textLeft + dp(2f), -topOffset + baseline, paint)
+        paint.color = color
     }
 
     private fun lastVisibleLine(): Int {
@@ -312,7 +344,8 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
     private fun drawSelection(canvas: Canvas, layout: LineLayout, top: Float, selStart: Int, selEnd: Int) {
         if (selStart == selEnd) return
         val lineEnd = layout.start + layout.length
-        if (selEnd < layout.start || selStart > lineEnd + 1) return
+        // A selection starting after this line's break belongs to the next line.
+        if (selEnd < layout.start || selStart > lineEnd) return
         if (selEnd == layout.start && selStart < layout.start) return
         fill.color = theme.selection
         val from = (selStart - layout.start).coerceIn(0, layout.length)
@@ -724,6 +757,20 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
     fun undo() { buffer.undo(); afterOutsideChange() }
     fun redo() { buffer.redo(); afterOutsideChange() }
 
+    /**
+     * Applies a text command's change as one undo step, then selects what it
+     * asks for. Android v1 has one selection, so the first one wins.
+     */
+    fun applyChange(change: com.codeuncode.pith.core.commands.TextChange) {
+        val small = change.trimmed(buffer.text) ?: change
+        val sel = change.selections.firstOrNull()
+        val caret = sel?.end ?: (small.range.location + small.replacement.length)
+        val anchor = sel?.location ?: caret
+        buffer.finishComposing()
+        buffer.replace(small.range.location, small.range.end, small.replacement, caretAfter = caret, anchorAfter = anchor)
+        afterOutsideChange()
+    }
+
     /** A change that didn't come from the keyboard, so the keyboard must start afresh. */
     fun edit(start: Int, end: Int, text: CharSequence, kind: EditorBuffer.Kind = EditorBuffer.Kind.OTHER) {
         buffer.replace(start, end, text, kind = kind)
@@ -783,7 +830,9 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         // Keyboards read the text around the caret from here instead of asking again.
         val from = max(0, buffer.selectionStart - 1000)
         val to = min(buffer.text.length, buffer.selectionEnd + 1000)
-        if (to - from <= 4000) outAttrs.setInitialSurroundingText(SubText(buffer.text, from, to))
+        // The sub-text form, so the selection offsets above stay absolute; the compat
+        // call also works on Android 10, where EditorInfo lacks the method.
+        if (to - from <= 4000) androidx.core.view.inputmethod.EditorInfoCompat.setInitialSurroundingSubText(outAttrs, SubText(buffer.text, from, to), from)
         return EditorInputConnection(this).also { connection = it }
     }
 
@@ -860,8 +909,10 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> move(if (ctrl) wordLeft(b.caret) else if (!shift && b.hasSelection) b.selectionStart else previousCluster(b.caret), shift)
             KeyEvent.KEYCODE_DPAD_RIGHT -> move(if (ctrl) wordRight(b.caret) else if (!shift && b.hasSelection) b.selectionEnd else nextCluster(b.caret), shift)
-            KeyEvent.KEYCODE_DPAD_UP -> if (ctrl) scrollByPixels(0f, -lineHeight) else move(verticalMove(-1), shift)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (ctrl) scrollByPixels(0f, lineHeight) else move(verticalMove(1), shift)
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN ->
+                if (event.isAltPressed && onShortcut?.invoke(keyCode, shift, true) == true) Unit
+                else if (keyCode == KeyEvent.KEYCODE_DPAD_UP) { if (ctrl) scrollByPixels(0f, -lineHeight) else move(verticalMove(-1), shift) }
+                else { if (ctrl) scrollByPixels(0f, lineHeight) else move(verticalMove(1), shift) }
             KeyEvent.KEYCODE_MOVE_HOME -> move(if (ctrl) 0 else smartHome(), shift)
             KeyEvent.KEYCODE_MOVE_END -> move(if (ctrl) b.text.length else b.lines.contentEnd(b.lines.lineAt(b.caret), b.text), shift)
             KeyEvent.KEYCODE_PAGE_UP -> move(verticalMove(-max(1, (height / lineHeight).toInt() - 1)), shift)
@@ -871,8 +922,10 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> newline(!ctrl)
             KeyEvent.KEYCODE_TAB -> if (!ctrl) insertTab() else return super.onKeyDown(keyCode, event)
             KeyEvent.KEYCODE_ESCAPE -> { stopActions(); if (b.hasSelection) b.select(b.caret) }
+            KeyEvent.KEYCODE_F3 -> if (onShortcut?.invoke(keyCode, shift, event.isAltPressed) != true) return super.onKeyDown(keyCode, event)
             else -> {
-                if (ctrl) return shortcut(keyCode, shift) || super.onKeyDown(keyCode, event)
+                if (ctrl) return onShortcut?.invoke(keyCode, shift, event.isAltPressed) == true ||
+                    shortcut(keyCode, shift) || super.onKeyDown(keyCode, event)
                 val unicode = event.getUnicodeChar(event.metaState)
                 if (unicode != 0 && unicode and KeyCharacterMap_COMBINING == 0) {
                     typed(String(Character.toChars(unicode)))
@@ -882,6 +935,17 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
             }
         }
         return true
+    }
+
+    /** App-wide shortcuts (Ctrl+S, Ctrl+F and so on), asked before the editor's own. */
+    var onShortcut: ((keyCode: Int, shift: Boolean, alt: Boolean) -> Boolean)? = null
+
+    /** Told when pinching or Ctrl+/- changes the text size, so it can be remembered. */
+    var onZoom: ((Float) -> Unit)? = null
+
+    /** A key from the key row, as if typed on a hardware keyboard. */
+    fun press(keyCode: Int) {
+        onKeyDown(keyCode, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
     }
 
     private fun shortcut(keyCode: Int, shift: Boolean): Boolean {
@@ -1042,7 +1106,162 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         revealCaret()
     }
 
+    // MARK: Find matches and matching brackets
+    //
+    // Drawn behind the text, line by line, only for the lines on screen.
+
+    /** Find matches as start/end offset pairs, in order. Set by the find bar. */
+    var highlights: IntArray = IntArray(0)
+        set(value) { field = value; invalidate() }
+
+    /** Highlights the bracket beside the caret and its partner. */
+    var matchBraces = true
+        set(value) { if (field != value) { field = value; invalidate() } }
+
+    /** The brackets to mark, worked out once per caret position and text: offsets, or -1. */
+    private var braceAt = -1
+    private var braceMatch = -1
+    private var braceBad = false
+    private var braceCaret = -1
+    private var braceTextGeneration = 0
+    private var braceComputedGeneration = -1
+
+    init {
+        buffer.addListener(object : EditorBuffer.Listener {
+            override fun textChanged(start: Int, oldEnd: Int, newEnd: Int, firstLine: Int, fromInput: Boolean) { braceTextGeneration++ }
+        })
+    }
+
+    private fun updateBraces() {
+        val caret = buffer.caret
+        if (caret == braceCaret && braceComputedGeneration == braceTextGeneration) return
+        braceCaret = caret; braceComputedGeneration = braceTextGeneration
+        braceAt = -1; braceMatch = -1; braceBad = false
+        val text = buffer.text
+        val found = com.codeuncode.pith.core.commands.ConvertCommands.matchingBrace(text, caret, BRACE_LIMIT) ?: return
+        braceAt = found.brace
+        val match = found.match
+        if (match != null) { braceMatch = match; return }
+        // Unmatched, unless the search gave up before reaching the end of the text.
+        val forward = text[found.brace].let { it == '(' || it == '[' || it == '{' }
+        val room = if (forward) text.length - found.brace else found.brace + 1
+        braceBad = room <= BRACE_LIMIT
+        if (!braceBad) braceAt = -1
+    }
+
+    private fun drawMarks(canvas: Canvas, layout: LineLayout, top: Float, noSelection: Boolean) {
+        val pairs = highlights
+        if (pairs.isNotEmpty()) {
+            fill.color = theme.findMatch
+            val lineEnd = layout.start + layout.length
+            // The first match that ends after this line starts.
+            var lo = 0; var hi = pairs.size / 2
+            while (lo < hi) { val mid = (lo + hi) ushr 1; if (pairs[2 * mid + 1] <= layout.start) lo = mid + 1 else hi = mid }
+            var i = lo
+            while (i < pairs.size / 2 && pairs[2 * i] < lineEnd) {
+                if (!drawSpan(canvas, layout, top, pairs[2 * i], pairs[2 * i + 1])) break
+                i++
+            }
+        }
+        if (matchBraces && noSelection) {
+            updateBraces()
+            if (braceAt < 0) return
+            fill.color = if (braceBad) theme.badBrace else theme.brace
+            for (at in intArrayOf(braceAt, braceMatch)) {
+                if (at >= layout.start && at < layout.start + layout.length) drawSpan(canvas, layout, top, at, at + 1)
+            }
+        }
+    }
+
+    /** Fills `[from, to)` within one line in [fill]'s colour. Returns false once past the right edge. */
+    private fun drawSpan(canvas: Canvas, layout: LineLayout, top: Float, from: Int, to: Int): Boolean {
+        val a = (from - layout.start).coerceIn(0, layout.length)
+        val b = (to - layout.start).coerceIn(0, layout.length)
+        if (b <= a) return true
+        canvas.save()
+        canvas.clipRect(gutterWidth, 0f, width.toFloat(), height.toFloat())
+        var onScreen = true
+        for (r in 0 until layout.rows) {
+            val rs = layout.rowStarts[r]
+            val re = layout.rowStarts[r + 1]
+            val x = max(a, rs); val y = min(b, re)
+            if (x >= y) continue
+            val rowTop = top + r * lineHeight
+            if (rowTop > height) break
+            val left = textLeft - scrollXf + layout.xAt(x)
+            if (left > width) { onScreen = layouts.wrapWidth > 0f; continue }
+            val right = textLeft - scrollXf + layout.xEnd(y - 1)
+            canvas.drawRect(left, rowTop, right, rowTop + lineHeight, fill)
+        }
+        canvas.restore()
+        return onScreen
+    }
+
+    // MARK: Accessibility
+    //
+    // The work is in EditorAccessibility.kt; these are its hooks and the few
+    // measurements it needs from here.
+
+    internal val a11y = EditorAccessibility(this)
+
+    override fun getAccessibilityClassName(): CharSequence = EditorAccessibility.CLASS_NAME
+
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        a11y.initNode(info)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
+        a11y.perform(action, arguments) || super.performAccessibilityAction(action, arguments)
+
+    override fun onPopulateAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent) {
+        super.onPopulateAccessibilityEvent(event)
+        a11y.populate(event)
+    }
+
+    override fun addExtraDataToAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo, extraDataKey: String, arguments: android.os.Bundle?) {
+        a11y.addExtraData(info, extraDataKey, arguments)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = a11y.handleFocusKey(event) || super.dispatchKeyEvent(event)
+
+    internal val a11yInputType get() = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+        (if (isCode) InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS else InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+    internal val a11yLineHeight get() = lineHeight
+    internal val a11yGutterWidth get() = gutterWidth
+    /** x of the text's left edge on screen, after horizontal scrolling. */
+    internal val a11yTextLeft get() = textLeft - scrollXf
+    internal fun a11yLineTop(line: Int) = lineTop(line)
+
+    internal fun a11ySelect(anchor: Int, caret: Int) {
+        buffer.finishComposing()
+        buffer.select(anchor, caret)
+        stopActions()
+        handleMode = if (buffer.hasSelection && isFocused) HandleMode.SELECTION else HandleMode.NONE
+        revealCaret()
+    }
+
+    internal fun a11yLongClick() = selectWordAt(buffer.caret)
+
+    internal fun a11yCanScroll(forward: Boolean): Boolean {
+        if (!forward) return topLine > 0 || topOffset > 0f
+        val (line, offset) = maxTopLine()
+        return topLine < line || (topLine == line && topOffset < offset)
+    }
+
+    /** Scrolls a screenful, keeping a line of context. */
+    internal fun a11yScroll(forward: Boolean): Boolean {
+        val line = topLine
+        val offset = topOffset
+        scrollByPixels(0f, (if (forward) 1 else -1) * max(lineHeight, height - 2 * lineHeight))
+        val moved = line != topLine || offset != topOffset
+        if (moved) sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SCROLLED)
+        return moved
+    }
+
     private companion object {
+        /** How far to look for a partner bracket, so huge files stay quick. */
+        const val BRACE_LIMIT = 200_000
         const val KeyCharacterMap_COMBINING = 0x80000000.toInt()
     }
 }

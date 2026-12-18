@@ -9,12 +9,14 @@ import java.util.regex.Pattern
 
 /**
  * The encodings Pith reads and writes: Unicode, plus Notepad2's code pages
- * that this platform's java.nio.charset converts exactly as the Mac does. A
- * byte order mark is part of the identity, so an unedited file is always
- * written back exactly as it was. Port of the Mac version's `TextEncoding`.
+ * converted exactly as the Mac does. A byte order mark is part of the
+ * identity, so an unedited file is always written back exactly as it was.
+ * Port of the Mac version's `TextEncoding`.
  *
- * The code pages and the Java charsets used for them are in [TABLE]; see
- * android/docs/encodings.md for which are available where, and why.
+ * Single-byte code pages use tables taken from the Mac ([CodePageTables]), so
+ * they are the same on every Java runtime. Multi-byte ones use this platform's
+ * java.nio.charset where it converts as the Mac does. The code pages are in
+ * [TABLE]; see android/docs/encodings.md for which are available where, and why.
  */
 class TextEncoding private constructor(
     val rawValue: String,
@@ -28,16 +30,88 @@ class TextEncoding private constructor(
     private sealed class Kind {
         data class Utf8(val bom: Boolean) : Kind()
         data class Utf16(val bigEndian: Boolean, val bom: Boolean) : Kind()
-        class Legacy(val codePage: CodePage, val charset: Charset) : Kind() {
-            /** Characters this charset gives for bytes the Mac reads differently or not at all. */
-            val refused: Set<Int> by lazy { codePage.refusedCharacters(charset) }
+        sealed class Legacy(val codePage: CodePage) : Kind()
 
-            /** Whether [text] holds a character the Mac wouldn't convert the same way. */
-            fun refuses(text: CharSequence): Boolean {
+        /** A single-byte code page, converted with the Mac's own table (see [CodePageTables]). */
+        class Table(codePage: CodePage, private val chars: String) : Legacy(codePage) {
+            /** The byte for each character the Mac reads back as that character. */
+            private val bytes: Map<Char, Byte> by lazy {
+                HashMap<Char, Byte>(512).also { map ->
+                    for (b in 0 until 256) if (chars[b] != CodePageTables.UNDEFINED) map[chars[b]] = b.toByte()
+                }
+            }
+
+            /** Bytes 0 to 127 for ASCII characters the table maps to themselves, else -1. */
+            private val ascii: IntArray by lazy {
+                IntArray(128) { c -> bytes[c.toChar()]?.let { it.toInt() and 0xff } ?: -1 }
+            }
+
+            fun decode(data: ByteArray): String? {
+                val out = CharArray(data.size)
+                for (i in data.indices) {
+                    val c = chars[data[i].toInt() and 0xff]
+                    if (c == CodePageTables.UNDEFINED) return null
+                    out[i] = c
+                }
+                return String(out)
+            }
+
+            fun encode(text: CharSequence): ByteArray? {
+                val out = ByteArray(text.length)
+                for (i in 0 until text.length) {
+                    val c = text[i]
+                    val fast = if (c.code < 128) ascii[c.code] else -1
+                    out[i] = if (fast >= 0) fast.toByte() else bytes[c] ?: return null
+                }
+                return out
+            }
+        }
+
+        /**
+         * A multi-byte code page, converted with this platform's charset, put
+         * right where the Mac's table is known to differ (see [CodePage.fixes]).
+         */
+        class Platform(codePage: CodePage, val charset: Charset) : Legacy(codePage) {
+            private val fixes: CodePage.Fixes by lazy { codePage.fixes(charset) }
+
+            fun decode(data: ByteArray): String? {
+                val raw = strictDecode(charset, data, 0) ?: return null
+                val text = fixes.read.let { if (it.isEmpty()) raw else substitute(raw, it) ?: return null }
+                if (codePage.noPrivateUse && hasPrivateUse(text)) return null
+                // Bytes the charset reads but writes differently fail, as on the Mac.
+                val raw2 = fixes.write.let { if (it.isEmpty()) text else substitute(text, it) ?: return null }
+                return if (strictEncode(charset, raw2)?.contentEquals(data) == true) text else null
+            }
+
+            fun encode(text: CharSequence): ByteArray? {
+                if (codePage.noPrivateUse && hasPrivateUse(text)) return null
+                val raw = fixes.write.let { if (it.isEmpty()) text else substitute(text, it) ?: return null }
+                val bytes = strictEncode(charset, raw) ?: return null
+                // Charsets write some characters as bytes they read as others (Java's
+                // windows-31j writes ¥ as a backslash); those are refused.
+                val back = strictDecode(charset, bytes, 0) ?: return null
+                return if (back.contentEquals(raw)) bytes else null
+            }
+
+            /** [text] with characters replaced as [map] says; null if one maps to [CodePage.REFUSED]. */
+            private fun substitute(text: CharSequence, map: Map<Int, Int>): String? {
+                val out = StringBuilder(text.length)
                 var i = 0
                 while (i < text.length) {
                     val cp = Character.codePointAt(text, i)
-                    if (cp in refused || (codePage.noPrivateUse && isPrivateUse(cp))) return true
+                    val to = map[cp] ?: cp
+                    if (to == CodePage.REFUSED) return null
+                    out.appendCodePoint(to)
+                    i += Character.charCount(cp)
+                }
+                return out.toString()
+            }
+
+            private fun hasPrivateUse(text: CharSequence): Boolean {
+                var i = 0
+                while (i < text.length) {
+                    val cp = Character.codePointAt(text, i)
+                    if (isPrivateUse(cp)) return true
                     i += Character.charCount(cp)
                 }
                 return false
@@ -55,8 +129,8 @@ class TextEncoding private constructor(
     /** The Windows code page, for code pages. */
     val codePage: Int? get() = (kind as? Kind.Legacy)?.codePage?.page
 
-    /** The Java charset used for a code page. */
-    val charset: Charset? get() = (kind as? Kind.Legacy)?.charset
+    /** The Java charset used for a multi-byte code page; null for the others, which use the Mac's tables. */
+    val charset: Charset? get() = (kind as? Kind.Platform)?.charset
 
     internal val bom: ByteArray
         get() = when (val k = kind) {
@@ -76,12 +150,8 @@ class TextEncoding private constructor(
             // values past U+10FFFF. A byte order mark stays in the text, as on the Mac.
             is Kind.Utf8 -> strictDecode(Charsets.UTF_8, data, bom.size)
             is Kind.Utf16 -> decodeUTF16(data, bom.size, k.bigEndian)
-            is Kind.Legacy -> {
-                val text = strictDecode(k.charset, data, 0) ?: return null
-                if (k.refuses(text)) return null
-                val again = strictEncode(k.charset, text) ?: return null
-                if (again.contentEquals(data)) text else null
-            }
+            is Kind.Table -> k.decode(data)
+            is Kind.Platform -> k.decode(data)
         }
     }
 
@@ -113,7 +183,8 @@ class TextEncoding private constructor(
     /** Returns null if the encoding cannot represent every character. */
     fun encode(text: CharSequence): ByteArray? {
         return when (val k = kind) {
-            is Kind.Legacy -> if (k.refuses(text)) null else strictEncode(k.charset, text)
+            is Kind.Table -> k.encode(text)
+            is Kind.Platform -> k.encode(text)
             is Kind.Utf8 -> {
                 // Swift strings can't hold a lone surrogate; a CharSequence can, and UTF-8 can't.
                 val body = strictEncode(Charsets.UTF_8, text) ?: return null
@@ -191,16 +262,17 @@ class TextEncoding private constructor(
 
         /**
          * One of Notepad2's code pages: its Windows number, menu label, the IANA
-         * name the Mac gives it, and the Java charset names to try, in order: the
-         * desktop JVM's name first, then the ICU name Android may know it by. An
-         * empty list means no charset converts it as the Mac does.
+         * name the Mac gives it, and Java charset names for it, in order: the
+         * desktop JVM's name first, then the ICU name Android may know it by.
          *
-         * The rest records what the Mac's own table does where Java's or ICU's
-         * are known to differ, as the fixtures show it. Whatever the platform's
-         * charset gives for those bytes, other than the Mac's character, is
-         * refused: decoding bytes that hold it fails, and so does encoding text
-         * that holds it. So the port never shows other text than the Mac would
-         * for the same bytes, and never writes bytes the Mac would read differently.
+         * A single-byte code page is converted with the Mac's own table
+         * ([CodePageTables]); its Java names only serve to recognise Java's
+         * aliases for it in [named]. A multi-byte one is converted with the
+         * first of these charsets the platform has, put right where it is known
+         * to differ from the Mac's table ([macDefines], [macUndefined],
+         * [noPrivateUse]); with none, it isn't offered. So the port never shows
+         * other text than the Mac would for the same bytes, and never writes
+         * bytes the Mac would read differently.
          */
         class CodePage(
             val page: Int,
@@ -208,58 +280,65 @@ class TextEncoding private constructor(
             val iana: String,
             val java: List<String>,
             val raw: String = "cp$page",
-            /** Byte sequences, in hex, that the Mac leaves undefined. */
+            /** Multi-byte only: byte sequences, in hex, that the Mac leaves undefined. */
             val macUndefined: List<String> = emptyList(),
-            /** Bytes, in hex, and the character the Mac reads them as. */
+            /** Multi-byte only: byte sequences, in hex, and the character the Mac reads them as. */
             val macDefines: Map<String, String> = emptyMap(),
-            /** Conversions, bytes in hex to text, that a charset must do exactly as the Mac, or it isn't used. */
-            val required: Map<String, String> = emptyMap(),
-            /** The Mac doesn't map any of this code page to the Private Use Area. */
+            /** Multi-byte only: the Mac doesn't map any of this code page to the Private Use Area. */
             val noPrivateUse: Boolean = false,
         ) {
-            /** The first candidate charset this platform has that does the [required] conversions. */
-            internal fun charset(): Charset? {
-                for (name in java) {
-                    val charset = try { if (Charset.isSupported(name)) Charset.forName(name) else null } catch (e: IllegalArgumentException) { null }
-                        ?: continue
-                    if (required.all { (hex, text) -> strictDecode(charset, hexBytes(hex), 0) == text && strictEncode(charset, text)?.contentEquals(hexBytes(hex)) == true }) {
-                        return charset
-                    }
-                }
-                return null
+            /** The Mac's table, for a single-byte code page that converts byte by byte on the Mac. */
+            internal val table: String? get() = CodePageTables.table(page)
+
+            /** The Java charsets named for this code page that the platform has. */
+            internal val javaCharsets: List<Charset> by lazy {
+                java.mapNotNull { name -> try { if (Charset.isSupported(name)) Charset.forName(name) else null } catch (e: IllegalArgumentException) { null } }
             }
 
-            internal fun refusedCharacters(charset: Charset): Set<Int> {
-                val out = HashSet<Int>()
-                fun refuse(bytes: ByteArray, unless: String?) {
-                    val text = strictDecode(charset, bytes, 0) ?: return
-                    if (text == unless) return
-                    // Bytes that don't come back from their text fail to decode anyway.
-                    if (strictEncode(charset, text)?.contentEquals(bytes) != true) return
-                    text.codePoints().forEach { out += it }
+            /** How to put a charset's characters right: [read] maps what it decodes, [write] what is to be encoded. */
+            internal class Fixes(val read: Map<Int, Int>, val write: Map<Int, Int>)
+
+            /**
+             * Where [charset] differs from the Mac's table: for each byte sequence
+             * in [macDefines] that the charset reads as another character, that
+             * character is read as the Mac's, and the Mac's is written as it. The
+             * charset's own way of writing the Mac's character, and the character
+             * it reads from bytes in [macUndefined], are refused both ways.
+             */
+            internal fun fixes(charset: Charset): Fixes {
+                val read = HashMap<Int, Int>(); val write = HashMap<Int, Int>()
+                fun single(s: String?) = s?.takeIf { it.codePointCount(0, it.length) == 1 }?.codePointAt(0)
+                /** The character the charset reads [bytes] as, if it writes it back the same. */
+                fun platform(bytes: ByteArray) = single(strictDecode(charset, bytes, 0)?.takeIf { strictEncode(charset, it)?.contentEquals(bytes) == true })
+                for ((hex, text) in macDefines) {
+                    val mac = single(text) ?: error("cp$page: $hex must be one character")
+                    val theirs = platform(hexBytes(hex)) ?: continue    // bytes it refuses stay refused
+                    if (theirs != mac) { read[theirs] = mac; write[mac] = theirs }
                 }
-                for (hex in macUndefined) refuse(hexBytes(hex), null)
-                for ((hex, text) in macDefines) refuse(hexBytes(hex), text)
-                return out
+                for ((theirs, mac) in read.entries.toList()) {
+                    read.putIfAbsent(mac, REFUSED)
+                    write.putIfAbsent(theirs, REFUSED)
+                }
+                for (hex in macUndefined) {
+                    val theirs = platform(hexBytes(hex)) ?: continue
+                    read.putIfAbsent(theirs, REFUSED)
+                    write.putIfAbsent(theirs, REFUSED)
+                }
+                return Fixes(read, write)
+            }
+
+            internal companion object {
+                const val REFUSED = -1
             }
         }
 
         private fun hexBytes(hex: String) = ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
-
-        /** Single bytes from [from] to [to], in hex. */
-        private fun bytes(from: Int, to: Int) = (from..to).map { "%02x".format(it) }
 
         /** Double-byte codes from [from] to [to], with trail bytes 0x40 to 0xFC but 0x7F, in hex. */
         private fun doubleBytes(from: Int, to: Int) =
             (from..to).filter { (it and 0xff) in 0x40..0xfc && (it and 0xff) != 0x7f }.map { "%04x".format(it) }
 
         private fun isPrivateUse(cp: Int) = cp in 0xE000..0xF8FF || cp >= 0xF0000
-
-        /** The Mac's DOS tables for these code pages leave 0x1A, 0x1C and 0x7F undefined. */
-        private val dosControls = listOf("1a", "1c", "7f")
-
-        /** Where Apple's Mac tables put the euro sign and Ω (U+03A9), which older Java tables have as ¤ and Ω (U+2126). */
-        private val macEuroAndOmega = mapOf("db" to "\u20AC", "bd" to "\u03A9")
 
         /**
          * Every code page the Mac version offers, in its menu order (the Mac
@@ -269,78 +348,80 @@ class TextEncoding private constructor(
          */
         val TABLE: List<CodePage> = listOf(
             CodePage(28596, "Arabic (ISO-8859-6)", "iso-8859-6", listOf("ISO-8859-6")),
-            // Apple's table wraps directional characters in bidi overrides; no charset does.
+            // Apple's table wraps runs of characters in bidi overrides, so bytes don't convert one by one: no table.
             CodePage(10004, "Arabic (Mac)", "x-mac-arabic", emptyList()),
-            // The pre-1998 table: these were filled in later. 0x81, 0x8D and 0x90 are defined.
-            CodePage(1256, "Arabic (Windows-1256)", "windows-1256", listOf("windows-1256"),
-                macUndefined = listOf("88", "8a", "8f", "98", "9a", "9f", "aa", "c0", "ff")),
+            CodePage(1256, "Arabic (Windows-1256)", "windows-1256", listOf("windows-1256")),
             CodePage(775, "Baltic (DOS-775)", "cp775", listOf("IBM775")),
             CodePage(28594, "Baltic (ISO-8859-4)", "iso-8859-4", listOf("ISO-8859-4")),
             CodePage(1257, "Baltic (Windows-1257)", "windows-1257", listOf("windows-1257")),
             CodePage(852, "Central European (DOS-852)", "cp852", listOf("IBM852")),
-            // No C1 controls.
-            CodePage(28592, "Central European (ISO-8859-2)", "iso-8859-2", listOf("ISO-8859-2"), macUndefined = bytes(0x80, 0x9f)),
+            CodePage(28592, "Central European (ISO-8859-2)", "iso-8859-2", listOf("ISO-8859-2")),
             CodePage(10029, "Central European (Mac)", "x-mac-centraleurroman", listOf("x-MacCentralEurope", "x-mac-centraleurroman")),
             CodePage(1250, "Central European (Windows-1250)", "windows-1250", listOf("windows-1250")),
-            CodePage(54936, "Chinese Simplified (GB18030)", "gb18030", listOf("GB18030")),
-            // The euro sign is A2E3, as in GB18030, where Microsoft's table (Android's GBK) has 80. No user-defined areas.
-            CodePage(936, "Chinese Simplified (GBK)", "cp936", listOf("GBK"), required = mapOf("a2e3" to "\u20AC"), noPrivateUse = true),
+            // A3A0 is undefined on the Mac. The Mac writes the private-use characters GB18030-2005 moved out of
+            // rows A6, A8 and FE in their old two-byte places, so it can't read the four-byte forms Java and ICU
+            // write (nor U+FEFF, which it drops, and U+FFFE).
+            CodePage(54936, "Chinese Simplified (GB18030)", "gb18030", listOf("GB18030"), macUndefined = listOf("a3a0",
+                "84318236", "84318237", "84318238", "84318239", "84318330", "84318331", "84318332", "84318333", "84318334", "84318335",
+                "82359037", "82359038", "82359039", "82359130", "82359131", "82359132", "82359133", "82359134", "84319533", "8431a438")),
+            // The euro sign is A2E3, as in GB18030, where Microsoft's table (Android's GBK) has it at 80, and private
+            // use at A2E3. A892 is ⊕ U+2295, not ♁ U+2641; A8BC and A8BF are ḿ and ǹ, not private use.
+            // No user-defined areas.
+            CodePage(936, "Chinese Simplified (GBK)", "cp936", listOf("GBK"), macUndefined = listOf("80"), noPrivateUse = true,
+                macDefines = mapOf("a2e3" to "\u20AC", "a892" to "\u2295", "a8bc" to "\u1E3F", "a8bf" to "\u01F9")),
             // Apple's GB2312 has its own additions and differs from Java's (A1E9 is ¢, not ￠).
             CodePage(10008, "Chinese Simplified (Mac)", "x-mac-simp-chinese", emptyList()),
-            // No euro sign at A3E1, no user-defined areas.
-            CodePage(950, "Chinese Traditional (Big5)", "cp950", listOf("x-windows-950", "windows-950"), macUndefined = listOf("a3e1"), noPrivateUse = true),
+            // No euro sign at A3E1, no user-defined areas, nothing at 80. A1F3 is ☉ U+2609, not ⊙ U+2299. The Mac
+            // reads F9E9 F9EA F9EB F9F9 as box drawing and U+F87F; Java and ICU without it, so they're refused.
+            CodePage(950, "Chinese Traditional (Big5)", "cp950", listOf("x-windows-950", "windows-950"),
+                macUndefined = listOf("80", "a3e1", "f9e9", "f9ea", "f9eb", "f9f9"), macDefines = mapOf("a1f3" to "\u2609"), noPrivateUse = true),
             // Apple's Big5 has its own additions and lacks the ETEN rows Java's has.
             CodePage(10002, "Chinese Traditional (Mac)", "x-mac-trad-chinese", emptyList()),
-            CodePage(10082, "Croatian (Mac)", "x-mac-croatian", listOf("x-MacCroatian", "x-mac-croatian"), macDefines = macEuroAndOmega),
+            CodePage(10082, "Croatian (Mac)", "x-mac-croatian", listOf("x-MacCroatian", "x-mac-croatian")),
             CodePage(866, "Cyrillic (DOS-866)", "cp866", listOf("IBM866")),
             CodePage(28595, "Cyrillic (ISO-8859-5)", "iso-8859-5", listOf("ISO-8859-5")),
-            CodePage(20866, "Cyrillic (KOI8-R)", "koi8-r", listOf("KOI8-R"), macDefines = mapOf("95" to "\u2022")),
+            CodePage(20866, "Cyrillic (KOI8-R)", "koi8-r", listOf("KOI8-R")),
             CodePage(21866, "Cyrillic (KOI8-U)", "koi8-u", listOf("KOI8-U")),
-            CodePage(10007, "Cyrillic (Mac)", "x-mac-cyrillic", listOf("x-MacCyrillic", "x-mac-cyrillic"),
-                macDefines = mapOf("a2" to "\u0490", "b6" to "\u0491", "ff" to "\u20AC")),
+            CodePage(10007, "Cyrillic (Mac)", "x-mac-cyrillic", listOf("x-MacCyrillic", "x-mac-cyrillic")),
             CodePage(1251, "Cyrillic (Windows-1251)", "windows-1251", listOf("windows-1251")),
-            CodePage(28603, "Estonian (ISO-8859-13)", "iso-8859-13", listOf("ISO-8859-13"), macDefines = mapOf("ff" to "\u00B4")),
-            CodePage(863, "French Canadian (DOS-863)", "cp863", listOf("IBM863"), macUndefined = dosControls, macDefines = mapOf("e6" to "\u03BC")),
+            CodePage(28603, "Estonian (ISO-8859-13)", "iso-8859-13", listOf("ISO-8859-13")),
+            CodePage(863, "French Canadian (DOS-863)", "cp863", listOf("IBM863")),
             CodePage(737, "Greek (DOS-737)", "cp737", listOf("x-IBM737", "IBM737")),
-            // The 1987 table: no euro sign, drachma sign or ypogegrammeni (2003 additions).
-            CodePage(28597, "Greek (ISO-8859-7)", "iso-8859-7", listOf("ISO-8859-7"), macUndefined = listOf("a4", "a5", "aa")),
-            CodePage(10006, "Greek (Mac)", "x-mac-greek", listOf("x-MacGreek", "x-mac-greek"),
-                macDefines = mapOf("9c" to "\u20AC", "af" to "\u00B7", "ff" to "\u00AD")),
+            CodePage(28597, "Greek (ISO-8859-7)", "iso-8859-7", listOf("ISO-8859-7")),
+            CodePage(10006, "Greek (Mac)", "x-mac-greek", listOf("x-MacGreek", "x-mac-greek")),
             CodePage(1253, "Greek (Windows-1253)", "windows-1253", listOf("windows-1253")),
-            CodePage(869, "Greek, Modern (DOS-869)", "cp869", listOf("IBM869"), macUndefined = dosControls),
-            CodePage(862, "Hebrew (DOS-862)", "cp862", listOf("IBM862"), macUndefined = dosControls, macDefines = mapOf("e6" to "\u03BC")),
-            // No LRM and RLM (1999 additions).
-            CodePage(28598, "Hebrew (ISO-8859-8)", "iso-8859-8", listOf("ISO-8859-8"), macUndefined = listOf("fd", "fe")),
-            // Apple's table wraps directional characters in bidi overrides; no charset does.
+            CodePage(869, "Greek, Modern (DOS-869)", "cp869", listOf("IBM869")),
+            CodePage(862, "Hebrew (DOS-862)", "cp862", listOf("IBM862")),
+            CodePage(28598, "Hebrew (ISO-8859-8)", "iso-8859-8", listOf("ISO-8859-8")),
+            // As Mac Arabic: no table.
             CodePage(10005, "Hebrew (Mac)", "x-mac-hebrew", emptyList()),
             CodePage(1255, "Hebrew (Windows-1255)", "windows-1255", listOf("windows-1255")),
-            // The Mac has LF at 0x25 and NEL at 0x15; Java's IBM037 has them the other way round.
-            CodePage(37, "IBM EBCDIC (US-Canada)", "ibm037", listOf("IBM037"), required = mapOf("25" to "\n", "15" to "\u0085")),
-            // The Mac refuses bytes here that the fixtures can't pin down, so none is offered.
-            CodePage(861, "Icelandic (DOS-861)", "cp861", emptyList()),
-            CodePage(10079, "Icelandic (Mac)", "x-mac-icelandic", listOf("x-MacIceland", "x-mac-icelandic"), macDefines = macEuroAndOmega),
+            CodePage(37, "IBM EBCDIC (US-Canada)", "ibm037", listOf("IBM037")),
+            CodePage(861, "Icelandic (DOS-861)", "cp861", listOf("IBM861")),
+            CodePage(10079, "Icelandic (Mac)", "x-mac-icelandic", listOf("x-MacIceland", "x-mac-icelandic")),
             // Apple's Shift_JIS has its own additions in rows Java's tables use differently.
             CodePage(10001, "Japanese (Mac)", "x-mac-japanese", emptyList()),
-            // No IBM extensions in rows FA to FC.
-            CodePage(932, "Japanese (Shift-JIS)", "cp932", listOf("windows-31j", "MS932"), macUndefined = doubleBytes(0xfa40, 0xfc4b)),
+            // No IBM extensions in rows FA to FC. ICU's table (Android's) swaps the controls at 1A, 1C and 7F.
+            CodePage(932, "Japanese (Shift-JIS)", "cp932", listOf("windows-31j", "MS932"), macUndefined = doubleBytes(0xfa40, 0xfc4b),
+                macDefines = mapOf("1a" to "\u001A", "1c" to "\u001C", "7f" to "\u007F")),
             // Apple's EUC-KR has its own additions and differs from Java's.
             CodePage(10003, "Korean (Mac)", "x-mac-korean", emptyList()),
-            // No euro sign or registered sign (1998 additions).
-            CodePage(949, "Korean (Windows-949)", "cp949", listOf("x-windows-949", "windows-949"), macUndefined = listOf("a2e6", "a2e7")),
+            // No euro sign or registered sign (1998 additions), nothing at 80 or FF, and no user-defined row FE.
+            CodePage(949, "Korean (Windows-949)", "cp949", listOf("x-windows-949", "windows-949"),
+                macUndefined = listOf("80", "ff", "a2e6", "a2e7") + (0xfea1..0xfefe).map { "%04x".format(it) }),
             CodePage(28593, "Latin 3 (ISO-8859-3)", "iso-8859-3", listOf("ISO-8859-3")),
             CodePage(28605, "Latin 9 (ISO-8859-15)", "iso-8859-15", listOf("ISO-8859-15")),
-            CodePage(865, "Nordic (DOS-865)", "cp865", listOf("IBM865"), macUndefined = dosControls),
+            CodePage(865, "Nordic (DOS-865)", "cp865", listOf("IBM865")),
             CodePage(437, "OEM United States (DOS-437)", "cp437", listOf("IBM437")),
-            CodePage(860, "Portuguese (DOS-860)", "cp860", listOf("IBM860"), macUndefined = dosControls),
-            CodePage(10010, "Romanian (Mac)", "x-mac-romanian", listOf("x-MacRomania", "x-mac-romanian"),
-                macDefines = macEuroAndOmega + mapOf("af" to "\u0218", "bf" to "\u0219", "de" to "\u021A", "df" to "\u021B")),
-            CodePage(10021, "Thai (Mac)", "x-mac-thai", listOf("x-MacThai", "x-mac-thai"), noPrivateUse = true),
+            CodePage(860, "Portuguese (DOS-860)", "cp860", listOf("IBM860")),
+            CodePage(10010, "Romanian (Mac)", "x-mac-romanian", listOf("x-MacRomania", "x-mac-romanian")),
+            CodePage(10021, "Thai (Mac)", "x-mac-thai", listOf("x-MacThai", "x-mac-thai")),
             CodePage(874, "Thai (Windows-874)", "cp874", listOf("x-windows-874", "windows-874")),
             CodePage(857, "Turkish (DOS-857)", "cp857", listOf("IBM857")),
             CodePage(28599, "Turkish (ISO-8859-9)", "iso-8859-9", listOf("ISO-8859-9")),
-            CodePage(10081, "Turkish (Mac)", "x-mac-turkish", listOf("x-MacTurkish", "x-mac-turkish"), macDefines = mapOf("bd" to "\u03A9", "f5" to "\uF8A0")),
+            CodePage(10081, "Turkish (Mac)", "x-mac-turkish", listOf("x-MacTurkish", "x-mac-turkish")),
             CodePage(1254, "Turkish (Windows-1254)", "windows-1254", listOf("windows-1254")),
-            CodePage(10017, "Ukrainian (Mac)", "x-mac-ukrainian", listOf("x-MacUkraine", "x-mac-ukrainian"), macDefines = mapOf("ff" to "\u20AC")),
+            CodePage(10017, "Ukrainian (Mac)", "x-mac-ukrainian", listOf("x-MacUkraine", "x-mac-ukrainian")),
             CodePage(1258, "Vietnamese (Windows-1258)", "windows-1258", listOf("windows-1258")),
             CodePage(850, "Western European (DOS-850)", "cp850", listOf("IBM850")),
             CodePage(28591, "Western European (ISO-8859-1)", "iso-8859-1", listOf("ISO-8859-1"), raw = "latin1"),
@@ -349,7 +430,10 @@ class TextEncoding private constructor(
         )
 
         private val legacy: List<TextEncoding> = TABLE.mapNotNull { p ->
-            p.charset()?.let { TextEncoding(p.raw, p.label, p.label.substringBefore(" ("), Kind.Legacy(p, it), p.iana) }
+            val kind = p.table?.let { Kind.Table(p, it) }
+                ?: p.javaCharsets.firstOrNull()?.let { Kind.Platform(p, it) }
+                ?: return@mapNotNull null
+            TextEncoding(p.raw, p.label, p.label.substringBefore(" ("), kind, p.iana)
         }
 
         /** Every encoding this platform offers, Unicode first, then code pages in menu order. */
@@ -410,7 +494,7 @@ class TextEncoding private constructor(
             legacy.firstOrNull { e -> knownNames(e).any { it == lower } }?.let { return it }
             // Java's aliases, such as "latin2" or "csKOI8R".
             val charset = try { Charset.forName(lower) } catch (e: IllegalArgumentException) { return null }
-            return legacy.firstOrNull { it.charset == charset }
+            return legacy.firstOrNull { e -> e.charset?.let { it == charset } ?: (charset in (e.kind as Kind.Legacy).codePage.javaCharsets) }
         }
 
         /** An encoding and the text it gave. */
