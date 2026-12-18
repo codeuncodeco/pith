@@ -3,6 +3,7 @@
     <!-- No permissions at all: files arrive through the system's own pickers and share sheet. -->
     <application
         android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Pith">
