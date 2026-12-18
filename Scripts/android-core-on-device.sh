@@ -11,7 +11,7 @@ W=$(mktemp -d /tmp/pith-devtests.XXXX)
 INIT=$W/cp.gradle
 cat > $INIT <<'G'
 allprojects { if (name == "core") tasks.register("printTestClasspath") {
-    dependsOn("testClasses"); val cp = project.sourceSets.getByName("test").runtimeClasspath
+    dependsOn("testClasses"); def cp = project.sourceSets.getByName("test").runtimeClasspath
     doLast { println("CP=" + cp.asPath) } } }
 G
 cd $ROOT/android
