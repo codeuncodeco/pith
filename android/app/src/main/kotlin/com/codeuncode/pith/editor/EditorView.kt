@@ -59,6 +59,13 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
 
     var onStateChanged: (() -> Unit)? = null
 
+    /** Shown faintly while the document is empty. */
+    var placeholder: String? = null
+        set(value) { field = value; invalidate() }
+
+    var highlightCurrentLine = true
+        set(value) { field = value; invalidate() }
+
     private val density = resources.displayMetrics.density
     private fun dp(v: Float) = v * density
 
@@ -66,7 +73,13 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
 
     /** Text size in sp; pinch to change. */
     var textSizeSp = 14f
-        set(value) { field = value.coerceIn(8f, 40f); applyTextSize() }
+        set(value) {
+            val v = value.coerceIn(8f, 40f)
+            if (v == field) return
+            field = v
+            applyTextSize()
+            onZoom?.invoke(v)
+        }
 
     val layouts = LineLayouts(buffer)
     private val paint get() = layouts.paint
@@ -291,7 +304,7 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         while (line < count && y < height) {
             val layout = layouts.get(line)
             val h = layout.rows * lineHeight
-            if (line == caretLine && selStart == selEnd) {
+            if (highlightCurrentLine && line == caretLine && selStart == selEnd) {
                 fill.color = t.currentLine
                 canvas.drawRect(0f, y, width.toFloat(), y + h, fill)
             }
@@ -306,7 +319,17 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
             fill.color = t.separator
             canvas.drawRect(gutterWidth - dp(1f), 0f, gutterWidth, height.toFloat(), fill)
         }
+        drawPlaceholder(canvas)
         drawCaretAndHandles(canvas)
+    }
+
+    private fun drawPlaceholder(canvas: Canvas) {
+        val hint = placeholder ?: return
+        if (buffer.text.length != 0) return
+        val color = paint.color
+        paint.color = theme.gutterText
+        canvas.drawText(hint, textLeft + dp(2f), -topOffset + baseline, paint)
+        paint.color = color
     }
 
     private fun lastVisibleLine(): Int {
@@ -732,6 +755,20 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
     fun undo() { buffer.undo(); afterOutsideChange() }
     fun redo() { buffer.redo(); afterOutsideChange() }
 
+    /**
+     * Applies a text command's change as one undo step, then selects what it
+     * asks for. Android v1 has one selection, so the first one wins.
+     */
+    fun applyChange(change: com.codeuncode.pith.core.commands.TextChange) {
+        val small = change.trimmed(buffer.text) ?: change
+        val sel = change.selections.firstOrNull()
+        val caret = sel?.end ?: (small.range.location + small.replacement.length)
+        val anchor = sel?.location ?: caret
+        buffer.finishComposing()
+        buffer.replace(small.range.location, small.range.end, small.replacement, caretAfter = caret, anchorAfter = anchor)
+        afterOutsideChange()
+    }
+
     /** A change that didn't come from the keyboard, so the keyboard must start afresh. */
     fun edit(start: Int, end: Int, text: CharSequence, kind: EditorBuffer.Kind = EditorBuffer.Kind.OTHER) {
         buffer.replace(start, end, text, kind = kind)
@@ -868,8 +905,10 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> move(if (ctrl) wordLeft(b.caret) else if (!shift && b.hasSelection) b.selectionStart else previousCluster(b.caret), shift)
             KeyEvent.KEYCODE_DPAD_RIGHT -> move(if (ctrl) wordRight(b.caret) else if (!shift && b.hasSelection) b.selectionEnd else nextCluster(b.caret), shift)
-            KeyEvent.KEYCODE_DPAD_UP -> if (ctrl) scrollByPixels(0f, -lineHeight) else move(verticalMove(-1), shift)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (ctrl) scrollByPixels(0f, lineHeight) else move(verticalMove(1), shift)
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN ->
+                if (event.isAltPressed && onShortcut?.invoke(keyCode, shift, true) == true) Unit
+                else if (keyCode == KeyEvent.KEYCODE_DPAD_UP) { if (ctrl) scrollByPixels(0f, -lineHeight) else move(verticalMove(-1), shift) }
+                else { if (ctrl) scrollByPixels(0f, lineHeight) else move(verticalMove(1), shift) }
             KeyEvent.KEYCODE_MOVE_HOME -> move(if (ctrl) 0 else smartHome(), shift)
             KeyEvent.KEYCODE_MOVE_END -> move(if (ctrl) b.text.length else b.lines.contentEnd(b.lines.lineAt(b.caret), b.text), shift)
             KeyEvent.KEYCODE_PAGE_UP -> move(verticalMove(-max(1, (height / lineHeight).toInt() - 1)), shift)
@@ -880,7 +919,8 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
             KeyEvent.KEYCODE_TAB -> if (!ctrl) insertTab() else return super.onKeyDown(keyCode, event)
             KeyEvent.KEYCODE_ESCAPE -> { stopActions(); if (b.hasSelection) b.select(b.caret) }
             else -> {
-                if (ctrl) return shortcut(keyCode, shift) || super.onKeyDown(keyCode, event)
+                if (ctrl) return onShortcut?.invoke(keyCode, shift, event.isAltPressed) == true ||
+                    shortcut(keyCode, shift) || super.onKeyDown(keyCode, event)
                 val unicode = event.getUnicodeChar(event.metaState)
                 if (unicode != 0 && unicode and KeyCharacterMap_COMBINING == 0) {
                     typed(String(Character.toChars(unicode)))
@@ -890,6 +930,17 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
             }
         }
         return true
+    }
+
+    /** App-wide shortcuts (Ctrl+S, Ctrl+F and so on), asked before the editor's own. */
+    var onShortcut: ((keyCode: Int, shift: Boolean, alt: Boolean) -> Boolean)? = null
+
+    /** Told when pinching or Ctrl+/- changes the text size, so it can be remembered. */
+    var onZoom: ((Float) -> Unit)? = null
+
+    /** A key from the key row, as if typed on a hardware keyboard. */
+    fun press(keyCode: Int) {
+        onKeyDown(keyCode, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
     }
 
     private fun shortcut(keyCode: Int, shift: Boolean): Boolean {
