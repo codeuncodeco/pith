@@ -344,7 +344,8 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
     private fun drawSelection(canvas: Canvas, layout: LineLayout, top: Float, selStart: Int, selEnd: Int) {
         if (selStart == selEnd) return
         val lineEnd = layout.start + layout.length
-        if (selEnd < layout.start || selStart > lineEnd + 1) return
+        // A selection starting after this line's break belongs to the next line.
+        if (selEnd < layout.start || selStart > lineEnd) return
         if (selEnd == layout.start && selStart < layout.start) return
         fill.color = theme.selection
         val from = (selStart - layout.start).coerceIn(0, layout.length)
