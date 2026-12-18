@@ -35,10 +35,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift run -c release CoreChecks
       # The Android core is tested against these, so they must match the Mac core.
+      # encodings.json is left out: macOS's own code page tables change between
+      # releases, so it records the Mac it was written on (macOS 14).
       - name: Fixtures are up to date
         run: |
           .build/release/CoreChecks --fixtures fixtures
-          git diff --exit-code -- fixtures || { echo "::error::fixtures/ is out of date. Run: swift run -c release CoreChecks --fixtures fixtures"; exit 1; }
+          git diff --exit-code -- fixtures ':!fixtures/encodings.json' || { echo "::error::fixtures/ is out of date. Run: swift run -c release CoreChecks --fixtures fixtures"; exit 1; }
       - run: swift run EditorChecks
         timeout-minutes: 15
       - run: Scripts/bundle.sh
