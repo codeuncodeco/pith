@@ -308,6 +308,7 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
                 fill.color = t.currentLine
                 canvas.drawRect(0f, y, width.toFloat(), y + h, fill)
             }
+            drawMarks(canvas, layout, y, selStart == selEnd)
             drawSelection(canvas, layout, y, selStart, selEnd)
             drawText(canvas, layout, y)
             if (showLineNumbers) drawLineNumber(canvas, line, y, line == caretLine)
@@ -918,6 +919,7 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> newline(!ctrl)
             KeyEvent.KEYCODE_TAB -> if (!ctrl) insertTab() else return super.onKeyDown(keyCode, event)
             KeyEvent.KEYCODE_ESCAPE -> { stopActions(); if (b.hasSelection) b.select(b.caret) }
+            KeyEvent.KEYCODE_F3 -> if (onShortcut?.invoke(keyCode, shift, event.isAltPressed) != true) return super.onKeyDown(keyCode, event)
             else -> {
                 if (ctrl) return onShortcut?.invoke(keyCode, shift, event.isAltPressed) == true ||
                     shortcut(keyCode, shift) || super.onKeyDown(keyCode, event)
@@ -1101,7 +1103,100 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         revealCaret()
     }
 
+    // MARK: Find matches and matching brackets
+    //
+    // Drawn behind the text, line by line, only for the lines on screen.
+
+    /** Find matches as start/end offset pairs, in order. Set by the find bar. */
+    var highlights: IntArray = IntArray(0)
+        set(value) { field = value; invalidate() }
+
+    /** Highlights the bracket beside the caret and its partner. */
+    var matchBraces = true
+        set(value) { if (field != value) { field = value; invalidate() } }
+
+    /** The brackets to mark, worked out once per caret position and text: offsets, or -1. */
+    private var braceAt = -1
+    private var braceMatch = -1
+    private var braceBad = false
+    private var braceCaret = -1
+    private var braceTextGeneration = 0
+    private var braceComputedGeneration = -1
+
+    init {
+        buffer.addListener(object : EditorBuffer.Listener {
+            override fun textChanged(start: Int, oldEnd: Int, newEnd: Int, firstLine: Int, fromInput: Boolean) { braceTextGeneration++ }
+        })
+    }
+
+    private fun updateBraces() {
+        val caret = buffer.caret
+        if (caret == braceCaret && braceComputedGeneration == braceTextGeneration) return
+        braceCaret = caret; braceComputedGeneration = braceTextGeneration
+        braceAt = -1; braceMatch = -1; braceBad = false
+        val text = buffer.text
+        val found = com.codeuncode.pith.core.commands.ConvertCommands.matchingBrace(text, caret, BRACE_LIMIT) ?: return
+        braceAt = found.brace
+        val match = found.match
+        if (match != null) { braceMatch = match; return }
+        // Unmatched, unless the search gave up before reaching the end of the text.
+        val forward = text[found.brace].let { it == '(' || it == '[' || it == '{' }
+        val room = if (forward) text.length - found.brace else found.brace + 1
+        braceBad = room <= BRACE_LIMIT
+        if (!braceBad) braceAt = -1
+    }
+
+    private fun drawMarks(canvas: Canvas, layout: LineLayout, top: Float, noSelection: Boolean) {
+        val pairs = highlights
+        if (pairs.isNotEmpty()) {
+            fill.color = theme.findMatch
+            val lineEnd = layout.start + layout.length
+            // The first match that ends after this line starts.
+            var lo = 0; var hi = pairs.size / 2
+            while (lo < hi) { val mid = (lo + hi) ushr 1; if (pairs[2 * mid + 1] <= layout.start) lo = mid + 1 else hi = mid }
+            var i = lo
+            while (i < pairs.size / 2 && pairs[2 * i] < lineEnd) {
+                if (!drawSpan(canvas, layout, top, pairs[2 * i], pairs[2 * i + 1])) break
+                i++
+            }
+        }
+        if (matchBraces && noSelection) {
+            updateBraces()
+            if (braceAt < 0) return
+            fill.color = if (braceBad) theme.badBrace else theme.brace
+            for (at in intArrayOf(braceAt, braceMatch)) {
+                if (at >= layout.start && at < layout.start + layout.length) drawSpan(canvas, layout, top, at, at + 1)
+            }
+        }
+    }
+
+    /** Fills `[from, to)` within one line in [fill]'s colour. Returns false once past the right edge. */
+    private fun drawSpan(canvas: Canvas, layout: LineLayout, top: Float, from: Int, to: Int): Boolean {
+        val a = (from - layout.start).coerceIn(0, layout.length)
+        val b = (to - layout.start).coerceIn(0, layout.length)
+        if (b <= a) return true
+        canvas.save()
+        canvas.clipRect(gutterWidth, 0f, width.toFloat(), height.toFloat())
+        var onScreen = true
+        for (r in 0 until layout.rows) {
+            val rs = layout.rowStarts[r]
+            val re = layout.rowStarts[r + 1]
+            val x = max(a, rs); val y = min(b, re)
+            if (x >= y) continue
+            val rowTop = top + r * lineHeight
+            if (rowTop > height) break
+            val left = textLeft - scrollXf + layout.xAt(x)
+            if (left > width) { onScreen = layouts.wrapWidth > 0f; continue }
+            val right = textLeft - scrollXf + layout.xEnd(y - 1)
+            canvas.drawRect(left, rowTop, right, rowTop + lineHeight, fill)
+        }
+        canvas.restore()
+        return onScreen
+    }
+
     private companion object {
+        /** How far to look for a partner bracket, so huge files stay quick. */
+        const val BRACE_LIMIT = 200_000
         const val KeyCharacterMap_COMBINING = 0x80000000.toInt()
     }
 }

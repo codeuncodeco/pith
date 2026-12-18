@@ -114,6 +114,7 @@ private fun Editor(vm: PithViewModel, files: FileActions, modifier: Modifier) {
             view.insertSpaces = s.insertSpaces
             view.autoIndent = s.autoIndent
             view.highlightCurrentLine = s.highlightCurrentLine
+            view.matchBraces = s.matchBraces
             view.lineEnding = doc.lineEnding.string
             // Autocorrect helps prose and gets in the way of code.
             view.isCode = doc.syntax != Syntax.PLAIN && doc.syntax != Syntax.MARKDOWN && !s.suggestionsInCode
