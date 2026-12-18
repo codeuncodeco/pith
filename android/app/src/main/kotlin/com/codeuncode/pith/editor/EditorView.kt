@@ -78,11 +78,19 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
     private val textPadding get() = dp(8f)
     private val textLeft get() = gutterWidth + textPadding
 
+    /**
+     * Pith brings its own monospace font: some phones' font settings (OnePlus,
+     * for one) swap Android's monospace font for a proportional one.
+     */
+    private val mono: Typeface = runCatching { resources.getFont(com.codeuncode.pith.R.font.jetbrains_mono) }.getOrDefault(Typeface.MONOSPACE)
+
     private fun applyTextSize() {
         val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSizeSp, resources.displayMetrics)
-        paint.typeface = Typeface.MONOSPACE
+        paint.typeface = mono
+        // Ligatures would join characters such as != into one shape, so the caret couldn't sit between them.
+        paint.fontFeatureSettings = "'calt' 0, 'liga' 0"
         paint.textSize = px
-        gutterPaint.typeface = Typeface.MONOSPACE
+        gutterPaint.typeface = mono
         gutterPaint.textSize = px * 0.85f
         gutterPaint.textAlign = Paint.Align.RIGHT
         val fm = paint.fontMetrics

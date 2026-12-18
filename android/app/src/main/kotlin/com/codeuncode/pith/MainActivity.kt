@@ -48,7 +48,9 @@ class MainActivity : ComponentActivity() {
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         val name = intent.getStringExtra("open") ?: return
         val started = System.nanoTime()
-        val text = java.io.File(filesDir, name).readText()
+        val file = java.io.File(filesDir, name)
+        if (!file.isFile) return android.util.Log.w("PithSpeed", "no file $name").let { }
+        val text = file.readText()
         val read = System.nanoTime()
         buffer.setText(text)
         val firstLine = text.substring(0, buffer.lines.contentEnd(0, text))
