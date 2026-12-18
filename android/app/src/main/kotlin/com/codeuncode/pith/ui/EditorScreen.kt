@@ -103,6 +103,9 @@ private fun Editor(vm: PithViewModel, files: FileActions, modifier: Modifier) {
                 view.placeholder = "Start typing, or open a file"
                 view.onZoom = { size -> s.textSize = size }
                 view.onShortcut = { key, shift, alt -> shortcut(vm, files, key, shift, alt) }
+                // With a keyboard or D-pad, start in the text rather than on the file name.
+                // Not in touch mode, where focusing could pop up the on-screen keyboard.
+                view.post { if (!view.isInTouchMode) view.requestFocus() }
             }
         },
         update = { view ->
