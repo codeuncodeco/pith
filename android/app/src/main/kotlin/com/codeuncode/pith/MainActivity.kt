@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.codeuncode.pith.core.Syntax
+import com.codeuncode.pith.doc.FileDialogs
 import com.codeuncode.pith.doc.rememberFileActions
 import com.codeuncode.pith.ui.EditorScreen
 import com.codeuncode.pith.ui.PithTheme
@@ -26,6 +27,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Autosave and recovery when the app goes to the background; changes made elsewhere when it returns.
+        lifecycle.addObserver(vm.store)
         if (savedInstanceState == null && !debugOpen()) incoming = intent
         setContent {
             PithTheme(vm.settings) {
@@ -34,6 +37,7 @@ class MainActivity : ComponentActivity() {
                     incoming?.let { files.handleIntent(it); incoming = null }
                 }
                 EditorScreen(vm, files)
+                FileDialogs(vm)
             }
         }
     }

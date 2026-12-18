@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.codeuncode.pith.doc.DocumentStore
 import com.codeuncode.pith.doc.PithDocument
 import com.codeuncode.pith.editor.EditorView
 import com.codeuncode.pith.settings.Settings
@@ -14,6 +15,8 @@ import com.codeuncode.pith.settings.Settings
 class PithViewModel(app: Application) : AndroidViewModel(app) {
     val settings = Settings(app)
     val document = PithDocument()
+    /** Opening, saving, autosave, recovery and recent files. */
+    val store = DocumentStore(app, this, viewModelScope)
 
     /** The editor on screen, while there is one. Set and cleared by the editor screen. */
     var editor: EditorView? = null
