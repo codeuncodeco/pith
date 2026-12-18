@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug builds only: compares Pith's keyboard handling with Android's own text field. -->
+    <application>
+        <activity android:name=".ImeCheckActivity" android:exported="true" />
+    </application>
+</manifest>

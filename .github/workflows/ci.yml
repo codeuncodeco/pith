@@ -1,5 +1,5 @@
 name: CI
-# Website-only changes don't need the macOS build; deploy-site.yml handles those.
+# Website-only and Android-only changes don't need the macOS build; deploy-site.yml and android.yml handle those.
 on:
   push:
     branches: [main]
@@ -11,6 +11,8 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/deploy-site.yml'
+      - 'android/**'
+      - '.github/workflows/android.yml'
   pull_request:
     paths-ignore:
       - 'site/**'
@@ -20,6 +22,8 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/deploy-site.yml'
+      - 'android/**'
+      - '.github/workflows/android.yml'
 permissions:
   contents: read
 jobs:
@@ -30,6 +34,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift run -c release CoreChecks
+      # The Android core is tested against these, so they must match the Mac core.
+      - name: Fixtures are up to date
+        run: |
+          .build/release/CoreChecks --fixtures fixtures
+          git diff --exit-code -- fixtures || { echo "::error::fixtures/ is out of date. Run: swift run -c release CoreChecks --fixtures fixtures"; exit 1; }
       - run: swift run EditorChecks
         timeout-minutes: 15
       - run: Scripts/bundle.sh
