@@ -1,6 +1,6 @@
 # Pith
 
-A small, fast, native text editor for the Mac.
+A small, fast, native text editor for the Mac, now also on [Android](android/README.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/demos/code-dark.gif">
@@ -93,6 +93,12 @@ open dist/Pith.app
 There is also a Homebrew formula in [Formula/pith.rb](Formula/pith.rb), which installs
 the app and the `pith` command.
 
+### Android
+
+Test builds are on the [Releases](https://github.com/codeuncodeco/pith/releases) page
+as signed APKs. Pith for Android runs on Android 10 and later; see
+[android/README.md](android/README.md) for what it does and how to build it.
+
 ## Speed
 
 Measured on an M1 with 16 GB of memory, with `EditorChecks` (below). Times include
@@ -126,6 +132,8 @@ input methods, dictation, spelling and VoiceOver come from the system.
 | `site-src`, `site` | The website at pith.codeuncode.com; see [site-src/README.md](site-src/README.md) |
 | `Sources/CoreChecks` | Checks for the core, including random edits |
 | `Sources/EditorChecks` | Checks that drive real editor windows |
+| `android` | Pith for Android, in Kotlin; see [android/README.md](android/README.md) |
+| `fixtures` | The Mac core's answers, which the Android core must match |
 
 ```sh
 swift run -c release CoreChecks
