@@ -16,13 +16,26 @@ android {
         versionName = "0.1.0"
     }
 
+    // The release key never lives in this repo. Scripts/android-release.sh passes it in
+    // from outside; without it, release builds fall back to the debug key, for testing only.
+    val releaseStore = System.getenv("PITH_RELEASE_STORE_FILE")
+    signingConfigs {
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = System.getenv("PITH_RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("PITH_RELEASE_KEY_ALIAS") ?: "pith"
+                keyPassword = System.getenv("PITH_RELEASE_STORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // A test build only. The real release key is made and kept by the owner, never in this repo.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
