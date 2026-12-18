@@ -1,0 +1,46 @@
+name: Android
+
+# Runs on GitHub's Linux machines, which are cheaper and quicker to get than Macs.
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'fixtures/**', '.github/workflows/android.yml', 'LICENSE', 'NOTICE']
+  pull_request:
+    paths: ['android/**', 'fixtures/**', '.github/workflows/android.yml', 'LICENSE', 'NOTICE']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      # The core's answers must match the Mac version's, case for case, from the shared fixtures.
+      - name: Core tests
+        run: ./gradlew --no-daemon :core:test
+      - name: App unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+      - name: Build
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintDebug
+      - name: Size
+        run: ls -l app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reports
+          path: android/*/build/reports
+          retention-days: 7

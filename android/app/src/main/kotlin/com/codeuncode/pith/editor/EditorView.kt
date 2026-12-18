@@ -829,7 +829,9 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         // Keyboards read the text around the caret from here instead of asking again.
         val from = max(0, buffer.selectionStart - 1000)
         val to = min(buffer.text.length, buffer.selectionEnd + 1000)
-        if (to - from <= 4000) outAttrs.setInitialSurroundingText(SubText(buffer.text, from, to))
+        // The sub-text form, so the selection offsets above stay absolute; the compat
+        // call also works on Android 10, where EditorInfo lacks the method.
+        if (to - from <= 4000) androidx.core.view.inputmethod.EditorInfoCompat.setInitialSurroundingSubText(outAttrs, SubText(buffer.text, from, to), from)
         return EditorInputConnection(this).also { connection = it }
     }
 

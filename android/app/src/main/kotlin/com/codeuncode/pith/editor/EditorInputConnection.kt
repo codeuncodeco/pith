@@ -30,6 +30,7 @@ class EditorInputConnection(private val view: EditorView) : BaseInputConnection(
     }
 
     override fun closeConnection() {
+        super.closeConnection()
         view.batchDepth = 0
         buffer.finishComposing()
         if (view.connection === this) view.connection = null
