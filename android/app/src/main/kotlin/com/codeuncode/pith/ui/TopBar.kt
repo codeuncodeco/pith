@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,7 +62,7 @@ fun TopBar(vm: PithViewModel, files: FileActions, wide: Boolean) {
     doc.revision // recompose when undo and redo become available
     Column(Modifier.background(c.paper)) {
         Row(
-            Modifier.fillMaxWidth().height(60.dp).padding(start = 8.dp, end = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(

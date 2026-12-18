@@ -1196,6 +1196,68 @@ class EditorView(context: Context, val buffer: EditorBuffer) : View(context), Ed
         return onScreen
     }
 
+    // MARK: Accessibility
+    //
+    // The work is in EditorAccessibility.kt; these are its hooks and the few
+    // measurements it needs from here.
+
+    internal val a11y = EditorAccessibility(this)
+
+    override fun getAccessibilityClassName(): CharSequence = EditorAccessibility.CLASS_NAME
+
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        a11y.initNode(info)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
+        a11y.perform(action, arguments) || super.performAccessibilityAction(action, arguments)
+
+    override fun onPopulateAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent) {
+        super.onPopulateAccessibilityEvent(event)
+        a11y.populate(event)
+    }
+
+    override fun addExtraDataToAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo, extraDataKey: String, arguments: android.os.Bundle?) {
+        a11y.addExtraData(info, extraDataKey, arguments)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = a11y.handleFocusKey(event) || super.dispatchKeyEvent(event)
+
+    internal val a11yInputType get() = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+        (if (isCode) InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS else InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+    internal val a11yLineHeight get() = lineHeight
+    internal val a11yGutterWidth get() = gutterWidth
+    /** x of the text's left edge on screen, after horizontal scrolling. */
+    internal val a11yTextLeft get() = textLeft - scrollXf
+    internal fun a11yLineTop(line: Int) = lineTop(line)
+
+    internal fun a11ySelect(anchor: Int, caret: Int) {
+        buffer.finishComposing()
+        buffer.select(anchor, caret)
+        stopActions()
+        handleMode = if (buffer.hasSelection && isFocused) HandleMode.SELECTION else HandleMode.NONE
+        revealCaret()
+    }
+
+    internal fun a11yLongClick() = selectWordAt(buffer.caret)
+
+    internal fun a11yCanScroll(forward: Boolean): Boolean {
+        if (!forward) return topLine > 0 || topOffset > 0f
+        val (line, offset) = maxTopLine()
+        return topLine < line || (topLine == line && topOffset < offset)
+    }
+
+    /** Scrolls a screenful, keeping a line of context. */
+    internal fun a11yScroll(forward: Boolean): Boolean {
+        val line = topLine
+        val offset = topOffset
+        scrollByPixels(0f, (if (forward) 1 else -1) * max(lineHeight, height - 2 * lineHeight))
+        val moved = line != topLine || offset != topOffset
+        if (moved) sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SCROLLED)
+        return moved
+    }
+
     private companion object {
         /** How far to look for a partner bracket, so huge files stay quick. */
         const val BRACE_LIMIT = 200_000
