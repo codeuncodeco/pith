@@ -1,6 +1,7 @@
 package com.codeuncode.pith.find
 
 import android.content.ClipboardManager
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -52,6 +53,15 @@ class Finder(
     var busy by mutableStateOf(false)
         private set
 
+    /** Which find bar's field has focus, if any. A bar being replaced (on rotation) can lose focus after the new one gains it. */
+    private var focusOwner by mutableStateOf<Any?>(null)
+    /** One of the bar's fields has focus, so the editor's key row should stay out of the way. */
+    val fieldFocused: Boolean get() = focusOwner != null
+
+    fun fieldFocusChanged(owner: Any, focused: Boolean) {
+        if (focused) focusOwner = owner else if (focusOwner === owner) focusOwner = null
+    }
+
     private var visible = false
     /** Where typing a search starts looking from: the selection when the search began. */
     private var origin: TextRange? = null
@@ -62,6 +72,18 @@ class Finder(
     private var matchesGeneration = -1
     private var limited = false
     private var counting: Job? = null
+    /**
+     * The text as a String, for the regex engine: Android's Matcher turns
+     * whatever it's given into a String on every reset, so it's made once per change.
+     */
+    private var snapshotText: String? = null
+    private var snapshotGeneration = -1
+
+    private fun snapshot(): String {
+        val cached = snapshotText
+        if (cached != null && snapshotGeneration == textGeneration) return cached
+        return buffer.text.toString().also { snapshotText = it; snapshotGeneration = textGeneration }
+    }
     private var noteJob: Job? = null
     private var note: String? = null
 
@@ -111,6 +133,7 @@ class Finder(
         counting?.cancel(); noteJob?.cancel()
         busy = false
         matchesGeneration = -1
+        snapshotText = null
         editor()?.highlights = EMPTY
         origin = null
     }
@@ -162,9 +185,13 @@ class Finder(
             if (delayMillis > 0) delay(delayMillis)
             val generation = textGeneration
             // A copy of the text, so the search can run while editing carries on.
-            val snapshot = buffer.text.toString()
+            val snapshot = snapshot()
             val found = withContext(Dispatchers.Default) {
-                TextSearch.all(pattern, snapshot, limit = COUNT_LIMIT) { !isActive }.also { ensureActive() }
+                val started = System.nanoTime()
+                TextSearch.all(pattern, snapshot, limit = COUNT_LIMIT) { !isActive }.also {
+                    ensureActive()
+                    Log.d("PithSpeed", "find: ${it.size} matches in ${(System.nanoTime() - started) / 1_000_000} ms")
+                }
             }
             if (generation != textGeneration) return@launch
             matches = FindLogic.highlights(found)
@@ -197,14 +224,14 @@ class Finder(
         if (fresh && !limited) {
             val (i, wrapped) = FindLogic.step(matches, s, e, backwards) ?: return show("No matches", problem = true)
             select(matches[2 * i], matches[2 * i + 1], reveal = true)
-            if (wrapped) note(if (backwards) "Wrapped to the end" else "Wrapped to the start") else showPosition()
+            if (wrapped) note(if (backwards) "Wrapped to end" else "Wrapped to top") else showPosition()
             return
         }
         // The count is out of date or stopped short: search the text itself, as the Mac does.
-        val found = TextSearch.next(pattern, buffer.text, TextRange(s, e - s), backwards, wrap = true)
+        val found = TextSearch.next(pattern, snapshot(), TextRange(s, e - s), backwards, wrap = true)
             ?: return show("No matches", problem = true)
         select(found.range.location, found.range.end, reveal = true)
-        if (found.wrapped) note(if (backwards) "Wrapped to the end" else "Wrapped to the start") else showPosition()
+        if (found.wrapped) note(if (backwards) "Wrapped to end" else "Wrapped to top") else showPosition()
     }
 
     // MARK: Replacing
@@ -220,7 +247,7 @@ class Finder(
         val view = editor() ?: return
         val s = buffer.selectionStart; val e = buffer.selectionEnd
         val match = TextRange(s, e - s)
-        val replaced = TextSearch.replacement(pattern, buffer.text, match, template())
+        val replaced = TextSearch.replacement(pattern, snapshot(), match, template())
         if (replaced != null) {
             view.applyChange(TextChange(match, replaced, TextRange(s + replaced.length, 0)))
         }
@@ -235,7 +262,7 @@ class Finder(
         busy = true
         scope.launch {
             val generation = textGeneration
-            val snapshot = buffer.text.toString()
+            val snapshot = snapshot()
             val result = withContext(Dispatchers.Default) {
                 TextSearch.replaceAll(pattern, snapshot, TextRange(0, snapshot.length), template, keepSelection = false)
             }

@@ -69,27 +69,32 @@ internal fun PithField(
         focused -> c.accent
         else -> c.hairline
     }
-    Row(
-        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(c.raised)
-            .border(if (focused || error) 1.5.dp else 1.dp, edge, RoundedCornerShape(10.dp))
-            .padding(start = 12.dp, end = if (trailing != null) 4.dp else 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) Text(placeholder, color = c.muted, fontFamily = Mono, fontSize = 15.sp, maxLines = 1)
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(fontFamily = Mono, fontSize = 15.sp, color = c.ink),
-                cursorBrush = SolidColor(c.accent),
-                keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
-                modifier = fieldModifier.onFocusChanged { focused = it.isFocused },
-            )
-        }
-        trailing?.invoke()
-    }
+    // The whole well is the field, so a tap anywhere in it focuses it.
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = TextStyle(fontFamily = Mono, fontSize = 15.sp, color = c.ink),
+        cursorBrush = SolidColor(c.accent),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        modifier = modifier.then(fieldModifier).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = placeholder },
+        decorationBox = { inner ->
+            Row(
+                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(c.raised)
+                    .border(if (focused || error) 1.5.dp else 1.dp, edge, RoundedCornerShape(10.dp))
+                    .padding(start = 12.dp, end = if (trailing != null) 4.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(placeholder, color = c.muted, fontFamily = Mono, fontSize = 15.sp, maxLines = 1,
+                        modifier = Modifier.clearAndSetSemantics {})
+                    inner()
+                }
+                trailing?.invoke()
+            }
+        },
+    )
 }
 
 /** A round icon button like the top bar's: 48dp to touch, a 40dp disc that fills when [selected]. */
@@ -137,8 +142,8 @@ internal fun OptionChip(glyph: String, spoken: String, on: Boolean, underline: B
 
 /** A rounded text button: [primary] ones are filled with the accent, the rest raised. */
 @Composable
-internal fun PillButton(text: String, spoken: String = text, primary: Boolean = false, enabled: Boolean = true,
-                        modifier: Modifier = Modifier, leading: Painter? = null, onClick: () -> Unit) {
+internal fun PillButton(text: String, modifier: Modifier = Modifier, spoken: String = text, primary: Boolean = false,
+                        enabled: Boolean = true, leading: Painter? = null, onClick: () -> Unit) {
     val c = LocalPith.current
     val bg = when {
         !enabled -> c.raised

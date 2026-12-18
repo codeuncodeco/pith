@@ -216,16 +216,38 @@ object TextSearch {
             return false
         }
 
-        /** Every match within `[start, end)`, until [each] returns false. */
+        /**
+         * Every match within `[start, end)`, until [each] returns false.
+         *
+         * Matches are found one after another with `find()`, setting the region
+         * again only where ICU and java.util.regex would differ (around surrogate
+         * pairs). Setting the region hands the whole text to the regex engine
+         * again, which on Android copies it: once per match made counting the
+         * matches in a 10 MB file take minutes.
+         */
         fun forEach(start: Int, end: Int, each: (Matcher) -> Boolean) {
             var from = start
-            while (from <= end) {
-                if (!first(from, end)) return
+            if (from > end) return
+            m.region(from, end)
+            while (true) {
+                if (!m.find()) return
+                if (insidePair(m.start()) && m.start() != from) {
+                    // ICU never starts a match there (unless asked to search from there): look again from the next unit.
+                    from = m.start() + 1
+                    if (from > end || !first(from, end)) return
+                }
                 if (!each(m)) return
-                val e = m.end()
-                from = if (m.start() < e) e
-                else if (e + 1 < text.length && Character.isHighSurrogate(text[e]) && Character.isLowSurrogate(text[e + 1])) e + 2
-                else e + 1
+                val s = m.start(); val e = m.end()
+                if (s < e) { from = e; continue }
+                // After an empty match find() moves on by one unit; ICU by a whole character.
+                if (e + 1 < text.length && Character.isHighSurrogate(text[e]) && Character.isLowSurrogate(text[e + 1])) {
+                    from = e + 2
+                    if (from > end) return
+                    m.region(from, end)
+                } else {
+                    from = e + 1
+                    if (from > end) return
+                }
             }
         }
 

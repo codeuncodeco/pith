@@ -72,7 +72,7 @@ fun EditorScreen(vm: PithViewModel, files: FileActions = rememberFileActions(vm)
                 Box(Modifier.windowInsetsPadding(WindowInsets.statusBars)) { TopBar(vm, files, wide) }
                 if (vm.findVisible) FindBar(vm)
                 Editor(vm, files, Modifier.weight(1f).fillMaxWidth())
-                if (vm.settings.keyRow && !hardwareKeyboard && WindowInsets.isImeVisible) KeyRow(vm)
+                if (vm.settings.keyRow && !hardwareKeyboard && WindowInsets.isImeVisible && !vm.finder.fieldFocused) KeyRow(vm)
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 56.dp))
         }
