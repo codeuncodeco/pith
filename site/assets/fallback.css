@@ -72,3 +72,13 @@ section[aria-labelledby="numbers-title"] dl { display: grid; grid-template-colum
 section[aria-labelledby="numbers-title"] dl > div { display: flex; flex-direction: column-reverse; }
 section[aria-labelledby="numbers-title"] dd { color: rgb(var(--ink)); font: 500 2rem/1.2 ui-monospace, "SF Mono", Menlo, monospace; }
 section[aria-labelledby="numbers-title"] dt { font-weight: 400; color: rgb(var(--muted)); }
+
+/* Without Tailwind the nav stays in the header as plain links: no tab bar, icons or short labels. */
+[data-site-nav] svg, [data-site-nav] .tab-label:has(+ .tab-label) { display: none; }
+[data-site-nav] a[aria-current] { font-weight: 600; color: rgb(var(--ink)); }
+footer { background: rgb(var(--surface)); border-top: 1px solid rgb(var(--line)); margin-top: 2rem; }
+footer > div { border-top: 0; }
+footer h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.12em; color: rgb(var(--muted)); margin: 0 0 0.5rem; }
+footer > div:first-child { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 2rem; }
+footer img { width: 40px; height: 40px; }
+.footer-mark { display: none; }

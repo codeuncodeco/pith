@@ -2,6 +2,30 @@
 // play/pause for the demo videos. Everything works, more plainly, without this script.
 // Render functions, not template strings, so Vue never needs eval and the
 // Content-Security-Policy can stay strict.
+// The nav marks the section being read, so the phone tab bar works like an
+// app's. Plain DOM: it doesn't need Vue, and the links work the same without it.
+(function () {
+  'use strict';
+  var links = document.querySelectorAll('[data-site-nav] a[href^="/#"]');
+  if (!links.length || !('IntersectionObserver' in window) || location.pathname !== '/') return;
+  var byId = {};
+  links.forEach(function (a) { byId[a.getAttribute('href').slice(2)] = a; });
+  function mark(id) {
+    links.forEach(function (a) {
+      if (a === byId[id]) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    });
+  }
+  var observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) mark(e.target.id); });
+  }, { rootMargin: '-40% 0px -55% 0px' });
+  Object.keys(byId).forEach(function (id) { var el = document.getElementById(id); if (el) observer.observe(el); });
+  // Above the first section, nothing is marked.
+  var first = document.getElementById(Object.keys(byId)[0]);
+  window.addEventListener('scroll', function () {
+    if (first && first.getBoundingClientRect().top > window.innerHeight * 0.45) mark(null);
+  }, { passive: true });
+})();
+
 (function () {
   'use strict';
   if (!window.Vue) return;

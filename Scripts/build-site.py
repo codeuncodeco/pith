@@ -42,8 +42,20 @@ PAGES = [
 NOT_FOUND = dict(slug='404', path='/404.html', source='site-src/pages/404.html',
                  title='Page not found · Pith', description='This page does not exist on the Pith website.')
 
-NAV = [('Features', '/#features'), ('Terminal', '/#command'), ('How it works', '/#how'),
-       ('Notepad2', '/parity/'), ('Install', '/#install')]
+# (label, short label for the phone tab bar, href, icon)
+NAV = [('Features', 'Features', '/#features', 'features'), ('Terminal', 'Terminal', '/#command', 'terminal'),
+       ('How it works', 'How', '/#how', 'how'), ('Notepad2', 'Notepad2', '/parity/', 'notepad2'),
+       ('Install', 'Install', '/#install', 'install')]
+
+# 24×24 outline icons for the tab bar, drawn in currentColor.
+NAV_ICONS = {
+    'features': '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/>'
+                '<rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="3.5"/>',
+    'terminal': '<rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5"/>',
+    'how': '<path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>',
+    'notepad2': '<path d="M6.5 2.5h7l5 5v12a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2z"/><path d="M13.5 2.5v5h5M8 12.5h8M8 16.5h5"/>',
+    'install': '<path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4 16.5v1.5a2.5 2.5 0 0 0 2.5 2.5h11a2.5 2.5 0 0 0 2.5-2.5v-1.5"/>',
+}
 
 KEY_NAMES = {'⌘': 'Command', '⌥': 'Option', '⇧': 'Shift', '⌃': 'Control', '[': 'left bracket',
              ']': 'right bracket', '/': 'slash', '=': 'equals', '-': 'minus', '+': 'plus', ',': 'comma',
@@ -152,11 +164,22 @@ def expand_components(body):
 
 
 def nav_html(current_path):
+    """The main nav. On phones it is a tab bar fixed to the bottom of the screen,
+    with icons and short labels; from md up it sits in the header as plain links.
+    One list either way, so assistive tech meets it once."""
     items = []
-    for label, href in NAV:
+    for label, short, href, icon in NAV:
         current = ' aria-current="page"' if href == current_path else ''
-        items.append(f'          <li><a class="inline-flex min-h-11 items-center rounded-lg px-3 text-muted transition-colors hover:text-ink '
-                     f'aria-[current=page]:font-semibold aria-[current=page]:text-ink" href="{href}"{current}>{label}</a></li>')
+        svg = (f'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" '
+               f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{NAV_ICONS[icon]}</svg>')
+        text = (f'<span class="tab-label">{label}</span>' if short == label else
+                f'<span class="tab-label md:hidden">{short}</span><span class="tab-label hidden md:inline">{label}</span>')
+        items.append(
+            f'          <li class="min-w-0"><a class="group flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-1 '
+            f'text-[0.6875rem] font-medium text-muted transition-colors hover:text-ink md:min-h-11 md:flex-row md:px-3 md:text-[0.95rem] '
+            f'md:font-normal [&[aria-current]]:text-ink md:[&[aria-current]]:font-semibold" href="{href}"{current}>'
+            f'<span class="tab-icon flex h-8 w-14 items-center justify-center rounded-full transition-colors '
+            f'group-[[aria-current]]:bg-accent/15 group-[[aria-current]]:text-link md:hidden">{svg}</span>{text}</a></li>')
     return '\n'.join(items)
 
 

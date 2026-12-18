@@ -103,15 +103,20 @@ kbd {
 /* Images show a neutral block while they load, and readable alt text if they fail. */
 picture img { background: rgb(var(--surface)); color: rgb(var(--muted)); font-size: 0.95rem; }
 
-/* Copy buttons exist only when JavaScript runs. */
-/* On small screens the button sits under the command, so it never covers it. */
-.copy-host { position: relative; }
-.copy-host .copy-button { display: flex; margin: 0 0.75rem 0.75rem auto; }
-@media (min-width: 40rem) {
-  .copy-host pre { padding-right: 6.5rem; }
-  .copy-host .copy-button { position: absolute; top: 0.6rem; right: 0.6rem; margin: 0; }
-}
+/* Copy buttons exist only when JavaScript runs. The button sits under the
+   command at every width: commands scroll sideways, so a button laid over
+   them would always cover some of the text. */
+.copy-host .copy-button { display: flex; margin: -0.5rem 0.75rem 0.75rem auto; }
 .no-js .copy-button { display: none; }
+
+/* Section jumps stop clear of the phone tab bar, which is fixed to the bottom. */
+@media (max-width: 47.99rem) {
+  html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+}
+
+/* The footer's wordmark: as wide as the page allows, cut off by the page's end. */
+.footer-mark { font-size: clamp(7rem, 32vw, 23rem); }
+.footer-mark::before { content: "pith"; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -129,12 +134,14 @@ picture img { background: rgb(var(--surface)); color: rgb(var(--muted)); font-si
   :focus-visible { outline-color: Highlight; }
   picture img, .demo-frame, .term { border: 1px solid CanvasText; }
   .caret { background: CanvasText; forced-color-adjust: none; }
+  [data-site-nav] ul { border-top: 1px solid CanvasText; }
+  [data-site-nav] a[aria-current] .tab-icon { outline: 2px solid Highlight; }
 }
 
 @media print {
   :root { --canvas: 255 255 255; --surface: 255 255 255; --ink: 0 0 0; --muted: 40 40 40; --line: 200 200 200;
           --term: 255 255 255; --term-ink: 0 0 0; --term-muted: 40 40 40; --term-prompt: 0 0 0; }
-  [data-site-header] nav, .copy-button, .demo-toggle, a[href="#main"], .caret { display: none !important; }
+  [data-site-header] nav, .footer-mark, .copy-button, .demo-toggle, a[href="#main"], .caret { display: none !important; }
   body { font-size: 11pt; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; word-break: break-all; }
   section, figure, pre, li, dl > div { break-inside: avoid; }
